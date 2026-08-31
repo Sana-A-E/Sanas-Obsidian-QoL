@@ -6,3 +6,11 @@ available in the app when your plugin is enabled.
 If your plugin does not need CSS, delete this file.
 
 */
+
+.sanas-file-hidden {
+	display: none !important;
+}
+
+.sanas-file-hidden-parent {
+	display: none !important;
+}

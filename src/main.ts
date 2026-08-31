@@ -4,12 +4,15 @@ import {
 	SanasObsidianQolSettings,
 	SanasObsidianQolSettingTab,
 } from './settings';
+import { ModuleRegistry } from './modules/ModuleRegistry';
+import { FileHiderModule } from './modules/FileHiderModule';
 
 /**
  * Main plugin class for Sana's Obsidian Quality of Life Improvements.
  */
 export default class SanasObsidianQolPlugin extends Plugin {
 	settings!: SanasObsidianQolSettings;
+	moduleRegistry!: ModuleRegistry;
 
 	/**
 	 * Called when the plugin is loaded into Obsidian.
@@ -17,14 +20,29 @@ export default class SanasObsidianQolPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 
+		this.moduleRegistry = new ModuleRegistry(this.app, this);
+		this.registerModules();
+
+		// Load modules based on settings
+		await this.moduleRegistry.loadModules();
+
 		// Add settings tab
 		this.addSettingTab(new SanasObsidianQolSettingTab(this.app, this));
 	}
 
 	/**
+	 * Register all available modules.
+	 */
+	private registerModules() {
+		this.moduleRegistry.registerModule(new FileHiderModule());
+	}
+
+	/**
 	 * Called when the plugin is unloaded.
 	 */
-	onunload() {}
+	onunload() {
+		this.moduleRegistry.unloadAll();
+	}
 
 	/**
 	 * Loads plugin settings from disk.
@@ -42,7 +60,12 @@ export default class SanasObsidianQolPlugin extends Plugin {
 	 */
 	async saveSettings() {
 		await this.saveData(this.settings);
+		
+		// Let loaded modules know about settings changes if they implement onSettingsUpdate
+		for (const module of this.moduleRegistry.getModules()) {
+			if (this.moduleRegistry.isModuleLoaded(module.id) && typeof (module as any).onSettingsUpdate === 'function') {
+				(module as any).onSettingsUpdate();
+			}
+		}
 	}
 }
-
-
