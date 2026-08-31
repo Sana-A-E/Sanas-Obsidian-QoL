@@ -1,18 +1,19 @@
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import { App, PluginSettingTab } from 'obsidian';
 import SanasObsidianQolPlugin from './main';
 
 /**
  * Settings interface for Sana's Obsidian Quality of Life Improvements plugin.
  */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- Empty settings interface before custom features are added
 export interface SanasObsidianQolSettings {
-	mySetting: string;
+	// Add custom plugin settings properties here
 }
 
 /**
  * Default setting values.
  */
 export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
-	mySetting: 'default',
+	// Define default values for plugin settings here
 };
 
 /**
@@ -38,19 +39,7 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 
 		containerEl.empty();
-
-		new Setting(containerEl)
-			.setName('Settings #1')
-			.setDesc("It's a secret")
-			.addText((text) =>
-				text
-					.setPlaceholder('Enter your secret')
-					.setValue(this.plugin.settings.mySetting)
-					.onChange(async (value) => {
-						this.plugin.settings.mySetting = value;
-						await this.plugin.saveSettings();
-					}),
-			);
 	}
 }
+
 

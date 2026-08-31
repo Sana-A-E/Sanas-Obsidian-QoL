@@ -1,11 +1,4 @@
-import {
-	Editor,
-	MarkdownView,
-	MarkdownFileInfo,
-	Modal,
-	Notice,
-	Plugin,
-} from 'obsidian';
+import { Plugin } from 'obsidian';
 import {
 	DEFAULT_SETTINGS,
 	SanasObsidianQolSettings,
@@ -24,37 +17,7 @@ export default class SanasObsidianQolPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 
-		// Create an icon in the left ribbon
-		this.addRibbonIcon('sparkles', "Sana's Obsidian QoL", (_evt: MouseEvent) => {
-			new Notice("Sana's Obsidian QoL is active!");
-		});
-
-		// Add a status bar item
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Sana QoL');
-
-		// Simple command
-		this.addCommand({
-			id: 'open-qol-modal',
-			name: 'Open QoL modal',
-			callback: () => {
-				new SanasObsidianQolModal(this.app).open();
-			},
-		});
-
-		// Editor command
-		this.addCommand({
-			id: 'insert-qol-template',
-			name: 'Insert QoL template',
-			editorCallback: (
-				editor: Editor,
-				_ctx: MarkdownView | MarkdownFileInfo,
-			) => {
-				editor.replaceSelection('<!-- Sana QoL -->');
-			},
-		});
-
-		// Settings tab
+		// Add settings tab
 		this.addSettingTab(new SanasObsidianQolSettingTab(this.app, this));
 	}
 
@@ -82,24 +45,4 @@ export default class SanasObsidianQolPlugin extends Plugin {
 	}
 }
 
-/**
- * Modal dialog for Sana's Obsidian QoL plugin.
- */
-class SanasObsidianQolModal extends Modal {
-	/**
-	 * Called when the modal is opened.
-	 */
-	onOpen() {
-		const { contentEl } = this;
-		contentEl.setText("Sana's Obsidian Quality of Life Improvements");
-	}
-
-	/**
-	 * Called when the modal is closed.
-	 */
-	onClose() {
-		const { contentEl } = this;
-		contentEl.empty();
-	}
-}
 
