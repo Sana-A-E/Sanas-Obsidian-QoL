@@ -1,22 +1,39 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
-import MyPlugin from './main';
+import SanasObsidianQolPlugin from './main';
 
-export interface MyPluginSettings {
+/**
+ * Settings interface for Sana's Obsidian Quality of Life Improvements plugin.
+ */
+export interface SanasObsidianQolSettings {
 	mySetting: string;
 }
 
-export const DEFAULT_SETTINGS: MyPluginSettings = {
+/**
+ * Default setting values.
+ */
+export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
 	mySetting: 'default',
 };
 
-export class SampleSettingTab extends PluginSettingTab {
-	plugin: MyPlugin;
+/**
+ * Settings tab for configuring Sana's Obsidian Quality of Life Improvements.
+ */
+export class SanasObsidianQolSettingTab extends PluginSettingTab {
+	plugin: SanasObsidianQolPlugin;
 
-	constructor(app: App, plugin: MyPlugin) {
+	/**
+	 * Creates an instance of SanasObsidianQolSettingTab.
+	 * @param app - The Obsidian App instance.
+	 * @param plugin - The main plugin instance.
+	 */
+	constructor(app: App, plugin: SanasObsidianQolPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
 	}
 
+	/**
+	 * Renders the settings tab UI elements.
+	 */
 	display(): void {
 		const { containerEl } = this;
 
@@ -36,3 +53,4 @@ export class SampleSettingTab extends PluginSettingTab {
 			);
 	}
 }
+

@@ -1,7 +1,8 @@
 {
-	"name": "obsidian-sample-plugin",
+	"name": "sanas-obsidian-qol",
 	"version": "1.0.0",
-	"description": "This is a sample plugin for Obsidian (https://obsidian.md)",
+	"description": "Adds improvements and new features to Obsidian and supported plugins.",
+	"author": "Sana",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {

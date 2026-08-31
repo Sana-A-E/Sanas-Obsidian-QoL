@@ -8,107 +8,98 @@ import {
 } from 'obsidian';
 import {
 	DEFAULT_SETTINGS,
-	MyPluginSettings,
-	SampleSettingTab,
+	SanasObsidianQolSettings,
+	SanasObsidianQolSettingTab,
 } from './settings';
 
-// Remember to rename these classes and interfaces!
+/**
+ * Main plugin class for Sana's Obsidian Quality of Life Improvements.
+ */
+export default class SanasObsidianQolPlugin extends Plugin {
+	settings!: SanasObsidianQolSettings;
 
-export default class MyPlugin extends Plugin {
-	settings!: MyPluginSettings;
-
+	/**
+	 * Called when the plugin is loaded into Obsidian.
+	 */
 	async onload() {
 		await this.loadSettings();
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (_evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
+		// Create an icon in the left ribbon
+		this.addRibbonIcon('sparkles', "Sana's Obsidian QoL", (_evt: MouseEvent) => {
+			new Notice("Sana's Obsidian QoL is active!");
 		});
 
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
+		// Add a status bar item
 		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
+		statusBarItemEl.setText('Sana QoL');
 
-		// This adds a simple command that can be triggered anywhere
+		// Simple command
 		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
+			id: 'open-qol-modal',
+			name: 'Open QoL modal',
 			callback: () => {
-				new SampleModal(this.app).open();
+				new SanasObsidianQolModal(this.app).open();
 			},
 		});
-		// This adds an editor command that can perform some operation on the current editor instance
+
+		// Editor command
 		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
+			id: 'insert-qol-template',
+			name: 'Insert QoL template',
 			editorCallback: (
 				editor: Editor,
 				_ctx: MarkdownView | MarkdownFileInfo,
 			) => {
-				editor.replaceSelection('Sample editor command');
-			},
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView =
-					this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
-
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
+				editor.replaceSelection('<!-- Sana QoL -->');
 			},
 		});
 
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
-
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(activeDocument, 'click', (_evt: MouseEvent) => {
-			new Notice('Click');
-		});
-
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(
-			window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000),
-		);
+		// Settings tab
+		this.addSettingTab(new SanasObsidianQolSettingTab(this.app, this));
 	}
 
+	/**
+	 * Called when the plugin is unloaded.
+	 */
 	onunload() {}
 
+	/**
+	 * Loads plugin settings from disk.
+	 */
 	async loadSettings() {
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<MyPluginSettings>,
+			(await this.loadData()) as Partial<SanasObsidianQolSettings>,
 		);
 	}
 
+	/**
+	 * Saves plugin settings to disk.
+	 */
 	async saveSettings() {
 		await this.saveData(this.settings);
 	}
 }
 
-class SampleModal extends Modal {
+/**
+ * Modal dialog for Sana's Obsidian QoL plugin.
+ */
+class SanasObsidianQolModal extends Modal {
+	/**
+	 * Called when the modal is opened.
+	 */
 	onOpen() {
 		const { contentEl } = this;
-		contentEl.setText('Woah!');
+		contentEl.setText("Sana's Obsidian Quality of Life Improvements");
 	}
 
+	/**
+	 * Called when the modal is closed.
+	 */
 	onClose() {
 		const { contentEl } = this;
 		contentEl.empty();
 	}
 }
+

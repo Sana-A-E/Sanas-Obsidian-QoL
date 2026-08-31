@@ -1,11 +1,9 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
+	"id": "sanas-obsidian-qol",
+	"name": "Sana's Obsidian Quality of Life Improvements",
 	"version": "1.0.0",
 	"minAppVersion": "1.0.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
+	"description": "Adds improvements and new features to Obsidian and supported plugins.",
+	"author": "Sana",
 	"isDesktopOnly": false
 }
