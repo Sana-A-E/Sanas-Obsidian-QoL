@@ -168,6 +168,15 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	private extractMarkdown(contentEl: HTMLElement): string {
 		let html = contentEl.innerHTML;
 
+		// Decode non-breaking spaces back to regular spaces, otherwise indentation is lost
+		// and list markers are not recognized by MarkdownRenderer.
+		html = html.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
+
+		// Remove all actual newline characters (e.g. from pretty-printed SVGs).
+		// Real line breaks in Obsidian tables are stored as <br> tags.
+		// If left in, MarkdownRenderer may convert them to unexpected <br> tags.
+		html = html.replace(/\n/g, ' ');
+
 		// Step 1: Reconstruct fenced code blocks.
 		// Obsidian's table widget encodes multiline code fences as <code> elements
 		// where newlines are stored as the literal text "&lt;br&gt;" (not real <br>
@@ -230,17 +239,21 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	private cellNeedsProcessing(contentEl: HTMLElement): boolean {
 		const html = contentEl.innerHTML;
 		if (!html?.trim() || html.trim() === '<br>') return false;
+		
+		// Remove real newlines before checking, as they are just HTML whitespace (e.g. in SVGs)
+		// and CM6 uses <br> for actual line breaks.
+		const normalizedHtml = html.replace(/\n/g, ' ');
+		
 		return (
 			// Multiline via <br> tags (Shift+Enter in source, Reading View)
-			/<br\s*\/?>/i.test(html) ||
-			// Multiline via actual newlines (CM6 stores list/blockquote content this way)
-			/\n/.test(html) ||
+			/<br\s*\/?>/i.test(normalizedHtml) ||
 			// List or checkbox marker at the very start of the cell
-			/^\s*[-*+]\s/.test(html) ||
+			// \xA0 (non-breaking space) is used by CM6 for indentation
+			/^\s*[-*+]\s/.test(normalizedHtml.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ')) ||
 			// Blockquote marker at the very start (encoded as &gt; by Obsidian, or raw >)
-			/^\s*(&gt;|>)/.test(html) ||
+			/^\s*(&gt;|>)/.test(normalizedHtml) ||
 			// Multiline fenced code block (encoded as <code> with literal &lt;br&gt;)
-			/<code>[^<]*&lt;br&gt;/.test(html)
+			/<code>[^<]*&lt;br&gt;/.test(normalizedHtml)
 		);
 	}
 
@@ -347,6 +360,28 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	}
 
 	/**
+	 * Check if a cell is currently being edited.
+	 * In CodeMirror 6 Live Preview, document.activeElement is often the .cm-content
+	 * container, not the cell itself. We must check the selection and CM6 cursors.
+	 */
+	private isCellActive(cell: HTMLElement): boolean {
+		if (cell.contains(document.activeElement)) return true;
+		
+		const selection = window.getSelection();
+		if (selection && selection.rangeCount > 0) {
+			const range = selection.getRangeAt(0);
+			if (cell.contains(range.startContainer) || cell.contains(range.endContainer)) {
+				return true;
+			}
+		}
+		
+		if (cell.querySelector('.cm-cursor, .cm-selectionBackground')) return true;
+		if (cell.hasClass('is-active') || cell.hasClass('mod-active')) return true;
+		
+		return false;
+	}
+
+	/**
 	 * Process all cells in a table that need rich-text rendering.
 	 *
 	 * Only unprocessed cells with rich content are queued. Cells currently
@@ -366,7 +401,7 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// - are currently being edited (contain the active element), or
 		// - are already marked as processed.
 		const cellsToProcess = cells.filter((c) => {
-			if (c.contains(document.activeElement)) return false;
+			if (this.isCellActive(c)) return false;
 			if (c.hasAttribute(PROCESSED_ATTR)) return false;
 			const obsidianWrapper = c.querySelector<HTMLElement>(`.${OBSIDIAN_CELL_WRAPPER_CLASS}`);
 			return this.cellNeedsProcessing(obsidianWrapper ?? c);
@@ -401,27 +436,38 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	private setupLivePreviewObserver(): void {
 		this.livePreviewObserver = new MutationObserver((mutations) => {
 			for (const mutation of mutations) {
-				if (mutation.type !== 'childList') continue;
-
-				mutation.addedNodes.forEach((node) => {
-					if (node.nodeType !== Node.ELEMENT_NODE) return;
-					const el = node as HTMLElement;
-
-					// Skip mutations triggered by our own wrapper additions.
-					if (el.hasClass(WRAPPER_CLASS) || el.closest(`.${WRAPPER_CLASS}`)) {
-						return;
+				// Catch edits or text changes inside tables
+				const target = mutation.target as Node;
+				const el = (target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement) as HTMLElement;
+				
+				if (el && !el.hasClass(WRAPPER_CLASS) && !el.closest(`.${WRAPPER_CLASS}`)) {
+					const closestTable = el.closest('table');
+					if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
+						this.pendingTables.add(closestTable as HTMLTableElement);
 					}
+				}
 
-					const inEditor = (t: Element) =>
-						t.closest(LIVE_PREVIEW_SELECTOR) !== null;
+				if (mutation.type === 'childList') {
+					mutation.addedNodes.forEach((node) => {
+						if (node.nodeType !== Node.ELEMENT_NODE) return;
+						const addedEl = node as HTMLElement;
 
-					if (el.tagName === 'TABLE' && inEditor(el)) {
-						this.pendingTables.add(el as HTMLTableElement);
-					}
-					el.querySelectorAll<HTMLTableElement>('table').forEach((t) => {
-						if (inEditor(t)) this.pendingTables.add(t);
+						// Skip mutations triggered by our own wrapper additions.
+						if (addedEl.hasClass(WRAPPER_CLASS) || addedEl.closest(`.${WRAPPER_CLASS}`)) {
+							return;
+						}
+
+						const inEditor = (t: Element) =>
+							t.closest(LIVE_PREVIEW_SELECTOR) !== null;
+
+						if (addedEl.tagName === 'TABLE' && inEditor(addedEl)) {
+							this.pendingTables.add(addedEl as HTMLTableElement);
+						}
+						addedEl.querySelectorAll<HTMLTableElement>('table').forEach((t) => {
+							if (inEditor(t)) this.pendingTables.add(t);
+						});
 					});
-				});
+				}
 			}
 
 			if (this.pendingTables.size > 0 && !this.isProcessing) {
@@ -432,6 +478,7 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		this.livePreviewObserver.observe(document.body, {
 			childList: true,
 			subtree: true,
+			characterData: true,
 		});
 
 		// Process any tables already visible when the module loads.

@@ -98,9 +98,9 @@ If your plugin does not need CSS, delete this file.
 /* Prevent nested lists / blockquotes from leaking outside cell bounds. */
 .sanas-table-cell-wrapper ul,
 .sanas-table-cell-wrapper ol {
-	margin-block-start: 0.2em;
-	margin-block-end: 0.2em;
-	padding-inline-start: 1.4em;
+	margin-block-start: 0.2em !important;
+	margin-block-end: 0.2em !important;
+	padding-inline-start: 1.4em !important;
 }
 
 /*
@@ -109,13 +109,13 @@ If your plugin does not need CSS, delete this file.
  * items in table cells are visually compact.
  */
 .sanas-table-cell-wrapper li > p {
-	margin-block-start: 0;
-	margin-block-end: 0;
+	margin-block-start: 0 !important;
+	margin-block-end: 0 !important;
 }
 
 .sanas-table-cell-wrapper li {
-	margin-block-start: 0;
-	margin-block-end: 0;
+	margin-block-start: 0 !important;
+	margin-block-end: 0 !important;
 }
 
 .sanas-table-cell-wrapper blockquote {
