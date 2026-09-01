@@ -216,6 +216,11 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// so MarkdownRenderer renders them as single line breaks within a <p>.
 		html = html.replace(new RegExp(INLINE_BR_MARKER, 'g'), '<br>');
 
+		// Step 5: Workaround for Obsidian's parser occasionally treating asterisk lists
+		// as italics inside table cells. Normalize all asterisk list markers to hyphens.
+		// We do this after line breaks are restored to catch both start-of-line and post-break markers.
+		html = html.replace(/(^|\n)(\s*)\*\s/g, '$1$2- ');
+
 		return html;
 	}
 
@@ -437,13 +442,26 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		this.livePreviewObserver = new MutationObserver((mutations) => {
 			for (const mutation of mutations) {
 				// Catch edits or text changes inside tables
-				const target = mutation.target as Node;
-				const el = (target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement) as HTMLElement;
-				
-				if (el && !el.hasClass(WRAPPER_CLASS) && !el.closest(`.${WRAPPER_CLASS}`)) {
-					const closestTable = el.closest('table');
-					if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
-						this.pendingTables.add(closestTable as HTMLTableElement);
+				if (mutation.type === 'childList' || mutation.type === 'characterData') {
+					const target = mutation.target as Node;
+					const el = (target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement) as HTMLElement;
+					
+					if (el && !el.hasClass(WRAPPER_CLASS) && !el.closest(`.${WRAPPER_CLASS}`)) {
+						const closestTable = el.closest('table');
+						if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
+							this.pendingTables.add(closestTable as HTMLTableElement);
+						}
+					}
+				}
+
+				// Catch when CodeMirror finishes editing a cell (removes .mod-active or .is-active)
+				if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
+					const el = mutation.target as HTMLElement;
+					if (el.tagName === 'TD' || el.tagName === 'TH' || el.tagName === 'TR') {
+						const closestTable = el.closest('table');
+						if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
+							this.pendingTables.add(closestTable as HTMLTableElement);
+						}
 					}
 				}
 
@@ -479,6 +497,8 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 			childList: true,
 			subtree: true,
 			characterData: true,
+			attributes: true,
+			attributeFilter: ['class'],
 		});
 
 		// Process any tables already visible when the module loads.

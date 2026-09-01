@@ -67,6 +67,15 @@ If your plugin does not need CSS, delete this file.
 	display: none !important;
 }
 
+/* 
+ * In Live Preview, Obsidian applies cell padding to .table-cell-wrapper instead of <td>. 
+ * Since we hide it, we must add the equivalent padding to our own wrapper so the 
+ * text and callouts don't touch the borders. 
+ */
+.markdown-source-view.mod-cm6 .sanas-table-cell-wrapper {
+	padding: var(--size-2-2) var(--size-4-2);
+}
+
 /*
  * Remove the default top/bottom margins that MarkdownRenderer places around
  * block elements (e.g. <p>).  Without this, a single <br> in a cell produces
@@ -98,8 +107,10 @@ If your plugin does not need CSS, delete this file.
 /* Prevent nested lists / blockquotes from leaking outside cell bounds. */
 .sanas-table-cell-wrapper ul,
 .sanas-table-cell-wrapper ol {
-	margin-block-start: 0.2em !important;
-	margin-block-end: 0.2em !important;
+	margin-top: 0 !important;
+	margin-bottom: 0 !important;
+	margin-block-start: 0 !important;
+	margin-block-end: 0 !important;
 	padding-inline-start: 1.4em !important;
 }
 
@@ -109,13 +120,21 @@ If your plugin does not need CSS, delete this file.
  * items in table cells are visually compact.
  */
 .sanas-table-cell-wrapper li > p {
+	margin-top: 0 !important;
+	margin-bottom: 0 !important;
 	margin-block-start: 0 !important;
 	margin-block-end: 0 !important;
+	padding-top: 0 !important;
+	padding-bottom: 0 !important;
 }
 
 .sanas-table-cell-wrapper li {
+	margin-top: 0 !important;
+	margin-bottom: 0 !important;
 	margin-block-start: 0 !important;
 	margin-block-end: 0 !important;
+	padding-top: 0 !important;
+	padding-bottom: 0 !important;
 }
 
 .sanas-table-cell-wrapper blockquote {
