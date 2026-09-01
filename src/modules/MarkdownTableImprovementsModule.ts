@@ -101,19 +101,32 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 
 		// When focus leaves a Live Preview cell, re-queue the table for
 		// re-processing (applies rich formatting again after editing ends).
-		// We wait one animation frame so CM6 can finish its DOM update first.
+		// We wait two animation frames: the first lets CM6 synchronously finish
+		// its blur-handling (e.g. committing edits back into the table-cell-wrapper
+		// DOM), and the second gives any follow-up microtasks a chance to settle
+		// before we read the cell's updated content.
 		plugin.registerDomEvent(document, 'focusout', (e: FocusEvent) => {
 			const target = e.target as HTMLElement;
+			const cell = target.closest<HTMLElement>(
+				`${LIVE_PREVIEW_SELECTOR} td, ${LIVE_PREVIEW_SELECTOR} th`,
+			);
 			const table = target.closest<HTMLTableElement>(
 				`${LIVE_PREVIEW_SELECTOR} table`,
 			);
 			if (!table) return;
 
-			// window.requestAnimationFrame fires after CM6 has finished synchronously
-			// updating the cell DOM in response to the blur event.
+			// First rAF: CM6 finishes its synchronous blur/commit DOM updates.
 			window.requestAnimationFrame(() => {
-				this.pendingTables.add(table);
-				if (!this.isProcessing) void this.drainQueue();
+				// Explicitly reset the cell that was being edited so that its
+				// PROCESSED_ATTR is cleared and processCell reads fresh CM6 content
+				// rather than skipping the cell due to the stale processed flag.
+				if (cell) this.resetCell(cell);
+
+				// Second rAF: any follow-up microtasks / CM6 reconciliation settle.
+				window.requestAnimationFrame(() => {
+					this.pendingTables.add(table);
+					if (!this.isProcessing) void this.drainQueue();
+				});
 			});
 		});
 	}
@@ -177,10 +190,15 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// If left in, MarkdownRenderer may convert them to unexpected <br> tags causing huge height jumps.
 		html = html.replace(/[\r\n]+/g, ' ');
 
-		// Workaround for Obsidian's parser occasionally treating asterisk lists
-		// as italics inside table cells. Normalize all asterisk list markers to hyphens early.
-		// We match start of string, or after <br>, with optional spaces, followed by an asterisk and a space.
-		html = html.replace(/(^|<br\s*\/?>)(\s*)\*\s/gi, '$1$2- ');
+		// Workaround for Obsidian's parser treating asterisk list markers as
+		// italic delimiters inside table cells. Normalize ALL unordered list
+		// asterisk markers ("* ") to hyphens ("-") before rendering.
+		// Covers three positions:
+		//   • Very first character of the cell (start-of-string anchor).
+		//   • After a <br> tag (subsequent list items in Reading View / raw HTML).
+		//   • After a real newline (CM6 Live Preview multiline storage).
+		// Both "- " and "* " produce identical <ul> output, so this is lossless.
+		html = html.replace(/(^|<br\s*\/?>|\n)([ \t]*)\* /gi, '$1$2- ');
 
 		// Step 1: Reconstruct fenced code blocks.
 		// Obsidian's table widget encodes multiline code fences as <code> elements
