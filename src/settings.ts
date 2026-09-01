@@ -18,6 +18,7 @@ export interface SanasObsidianQolSettings {
 	fileHider_targetSearch: boolean;
 	fileHider_targetMakeMd: boolean;
 	fileHider_lastSyncedMakeMdFiles: string[];
+	module_markdownTableImprovements_enabled: boolean;
 }
 
 /**
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
 	fileHider_targetSearch: true,
 	fileHider_targetMakeMd: true,
 	fileHider_lastSyncedMakeMdFiles: [],
+	module_markdownTableImprovements_enabled: false,
 };
 
 /**
@@ -77,6 +79,26 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 								await this.plugin.moduleRegistry.disableModule('fileHider');
 							}
 							this.display(); // Re-render to show/hide specific settings
+						}),
+				);
+		}
+
+		const markdownTableImprovementsModule = this.plugin.moduleRegistry.getModule('markdownTableImprovements');
+		if (markdownTableImprovementsModule) {
+			new Setting(containerEl)
+				.setName(markdownTableImprovementsModule.name)
+				.setDesc(markdownTableImprovementsModule.description)
+				.addToggle((toggle) =>
+					toggle
+						.setValue(this.plugin.settings.module_markdownTableImprovements_enabled)
+						.onChange(async (value) => {
+							this.plugin.settings.module_markdownTableImprovements_enabled = value;
+							await this.plugin.saveSettings();
+							if (value) {
+								await this.plugin.moduleRegistry.enableModule('markdownTableImprovements');
+							} else {
+								await this.plugin.moduleRegistry.disableModule('markdownTableImprovements');
+							}
 						}),
 				);
 		}
