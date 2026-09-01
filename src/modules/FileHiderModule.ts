@@ -98,13 +98,55 @@ export class FileHiderModule implements PluginModule {
 	private startObserver() {
 		if (this.observer) return;
 
-		// Capture context menu to know which file Make.md menu is for
+		// Capture context menu clicks to know which file Make.md menu is for
 		document.addEventListener('contextmenu', (e) => {
 			if (!this.isMakeMdEnabled()) return;
 			const target = e.target as HTMLElement;
 			const fileEl = target.closest('[data-path]');
 			if (fileEl) {
 				this.lastMakeMdContextPath = fileEl.getAttribute('data-path') || '';
+			}
+		}, { capture: true });
+
+		// Global capture-phase click listener to robustly intercept Make.md's React-based menu
+		document.addEventListener('click', async (e) => {
+			if (!this.isMakeMdEnabled() || !this.lastMakeMdContextPath) return;
+			const target = e.target as HTMLElement;
+			
+			// Try to find if we clicked a Make.md menu item
+			const menuItem = target.closest('.mk-menu div');
+			if (menuItem && menuItem.textContent?.trim() === 'Hide') {
+				// Stop the event before it bubbles up to React's root listener
+				e.stopPropagation();
+				e.preventDefault();
+				
+				const pathToHide = this.lastMakeMdContextPath;
+				this.lastMakeMdContextPath = '';
+
+				// Add to our plugin's hide list
+				this.plugin.settings.fileHider_patterns.push({
+					type: 'exact',
+					value: pathToHide
+				});
+				await this.plugin.saveSettings();
+				
+				// Immediately trigger the sync to update Make.md's list and UI
+				this.onSettingsUpdate();
+
+				// Refresh Settings UI if open
+				if (this.plugin.settingTab && typeof this.plugin.settingTab.display === 'function') {
+					// eslint-disable-next-line @typescript-eslint/no-explicit-any
+					const activeTab = (this.app as any).setting?.activeTab;
+					if (activeTab && activeTab.id === this.plugin.manifest.id) {
+						this.plugin.settingTab.display();
+					}
+				}
+				
+				// Close the menu cleanly
+				document.body.click();
+			} else if (!target.closest('.mk-menu')) {
+				// If clicked outside menu, clear the stored path
+				this.lastMakeMdContextPath = '';
 			}
 		}, { capture: true });
 
@@ -117,44 +159,6 @@ export class FileHiderModule implements PluginModule {
 						if (!node || node.nodeType !== Node.ELEMENT_NODE) continue;
 						{
 						const el = node as HTMLElement;
-
-							// Handle Make.md context menu injection
-							if (el.classList?.contains('mk-menu') && this.lastMakeMdContextPath) {
-								const pathToHide = this.lastMakeMdContextPath;
-								this.lastMakeMdContextPath = '';
-								
-								// Wait slightly for Make.md to render the menu items
-								setTimeout(() => {
-									const allDivs = Array.from(el.querySelectorAll('div'));
-									for (const item of allDivs) {
-										if (item.textContent?.trim() === 'Hide') {
-											// Intercept click in the capture phase to override Make.md's native Hide
-											item.addEventListener('click', async (e) => {
-												e.stopPropagation();
-												e.preventDefault();
-												
-												this.plugin.settings.fileHider_patterns.push({
-													type: 'exact',
-													value: pathToHide
-												});
-												await this.plugin.saveSettings();
-												
-												// Refresh Settings UI if open
-												if (this.plugin.settingTab && typeof this.plugin.settingTab.display === 'function') {
-													const activeTab = (this.app as any).setting?.activeTab;
-													if (activeTab && activeTab.id === this.plugin.manifest.id) {
-														this.plugin.settingTab.display();
-													}
-												}
-												
-												// Simulate a click on the body to let Make.md cleanly close the menu
-												document.body.click();
-											}, { capture: true });
-											break;
-										}
-									}
-								}, 50);
-							}
 
 							// Check if the added node is or contains something we care about
 							if (
@@ -352,13 +356,13 @@ export class FileHiderModule implements PluginModule {
 
 		if (settingsChanged) {
 			superstate.settings.hiddenFiles = hiddenFiles;
-			await superstate.saveSettings();
-			// Attempt to dispatch settings change event to re-render Make.md Navigator
+			// Dispatch event BEFORE saveSettings, passing `{ path: '/' }` which forces Make.md 
+			// to rebuild its tree immediately, bypassing any React state delays.
 			if (superstate.eventsDispatcher && typeof superstate.eventsDispatcher.dispatchEvent === 'function') {
-				superstate.eventsDispatcher.dispatchEvent('settingsChanged');
-				// Space state might also need an update for the navigator to immediately re-render
-				superstate.eventsDispatcher.dispatchEvent('spaceStateUpdated');
+				superstate.eventsDispatcher.dispatchEvent('spaceStateUpdated', { path: '/' });
 			}
+			// Do NOT await saveSettings to prevent UI blocking
+			superstate.saveSettings().catch(console.error);
 		}
 
 		this.plugin.settings.fileHider_lastSyncedMakeMdFiles = newSyncedFiles;
@@ -391,11 +395,10 @@ export class FileHiderModule implements PluginModule {
 
 		if (settingsChanged) {
 			superstate.settings.hiddenFiles = hiddenFiles;
-			await superstate.saveSettings();
 			if (superstate.eventsDispatcher && typeof superstate.eventsDispatcher.dispatchEvent === 'function') {
-				superstate.eventsDispatcher.dispatchEvent('settingsChanged');
-				superstate.eventsDispatcher.dispatchEvent('spaceStateUpdated');
+				superstate.eventsDispatcher.dispatchEvent('spaceStateUpdated', { path: '/' });
 			}
+			superstate.saveSettings().catch(console.error);
 		}
 
 		this.plugin.settings.fileHider_lastSyncedMakeMdFiles = [];
