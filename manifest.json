@@ -1,6 +1,7 @@
 {
 	"id": "sanas-obsidian-qol",
-	"name": "Sana's Obsidian Quality of Life Improvements",
+	"name": "Sana's QoL",
+
 	"version": "1.0.0",
 	"minAppVersion": "1.0.0",
 	"description": "Adds improvements and new features to Obsidian and supported plugins.",

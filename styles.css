@@ -5,12 +5,50 @@ available in the app when your plugin is enabled.
 
 If your plugin does not need CSS, delete this file.
 
-*/
-
 .sanas-file-hidden {
 	display: none !important;
 }
 
 .sanas-file-hidden-parent {
 	display: none !important;
+}
+
+.sanas-patterns-container {
+	background-color: var(--background-secondary);
+	border-radius: var(--radius-m);
+	padding: var(--size-4-4);
+	margin-top: var(--size-4-2);
+}
+
+.sanas-pattern-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.sanas-pattern-row:last-child {
+	border-bottom: none;
+}
+
+.sanas-pattern-select {
+	flex-shrink: 0;
+}
+
+.sanas-pattern-input {
+	flex-grow: 1;
+}
+
+.sanas-pattern-text {
+	flex-grow: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sanas-pattern-actions {
+	display: flex;
+	gap: var(--size-4-1);
+	flex-shrink: 0;
 }

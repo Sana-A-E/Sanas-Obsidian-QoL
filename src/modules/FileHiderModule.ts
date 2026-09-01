@@ -1,4 +1,4 @@
-import { App, debounce, WorkspaceLeaf } from 'obsidian';
+import { App, debounce, TAbstractFile } from 'obsidian';
 import SanasObsidianQolPlugin from '../main';
 import { PluginModule } from './PluginModule';
 
@@ -29,6 +29,42 @@ export class FileHiderModule implements PluginModule {
 				this.scanAndHide();
 			})
 		);
+
+		// Register file rename/move event
+		this.plugin.registerEvent(
+			this.app.vault.on('rename', async (file: TAbstractFile, oldPath: string) => {
+				let changed = false;
+				const newPath = file.path;
+
+				for (const p of this.plugin.settings.fileHider_patterns) {
+					if ((p.type === 'exact' || p.type === 'substring') && p.value === oldPath) {
+						p.value = newPath;
+						changed = true;
+					}
+				}
+
+				if (changed) {
+					await this.plugin.saveSettings();
+				}
+			})
+		);
+
+		// Register file menu for context menu "Hide" option
+		this.plugin.registerEvent(
+			this.app.workspace.on('file-menu', (menu, file) => {
+				menu.addItem((item) => {
+					item.setTitle('Hide')
+						.setIcon('eye-off')
+						.onClick(async () => {
+							this.plugin.settings.fileHider_patterns.push({
+								type: 'exact',
+								value: file.path
+							});
+							await this.plugin.saveSettings();
+						});
+				});
+			})
+		);
 	}
 
 	async unload(app: App, plugin: SanasObsidianQolPlugin) {
@@ -42,6 +78,11 @@ export class FileHiderModule implements PluginModule {
 			this.unhideAll();
 			this.scanAndHide();
 		}
+	}
+
+	private isMakeMdEnabled(): boolean {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		return !!(this.app as any).plugins?.plugins['make-md'];
 	}
 
 	private startObserver() {
@@ -94,35 +135,38 @@ export class FileHiderModule implements PluginModule {
 		const patterns = this.plugin.settings.fileHider_patterns;
 		if (!patterns || patterns.length === 0) return false;
 
+		const baseName = path.split('/').pop() || path;
+
 		for (const p of patterns) {
 			if (!p.value) continue;
 
 			try {
+				const hasSlash = p.value.includes('/');
+				const targetString = hasSlash ? path : baseName;
+
 				switch (p.type) {
 					case 'exact':
-						// Match exactly, or if it's a folder, path might just be the exact name
-						if (path === p.value) return true;
-						// Also match if the file is inside a hidden folder (e.g. if pattern is exact folder name)
-						// However exact usually implies exactly matching the path.
-						// Let's just do exact equality or exact folder prefix (folder/...)
-						if (path.startsWith(p.value + '/')) return true;
+						if (targetString === p.value) return true;
+						if (hasSlash && path.startsWith(p.value + '/')) return true;
 						break;
 					case 'substring':
-						if (path.includes(p.value)) return true;
+						if (targetString.includes(p.value)) return true;
 						break;
 					case 'wildcard': {
 						// Convert simple wildcard (*, ?) to regex
 						const regexStr = '^' + p.value.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$';
 						const regex = new RegExp(regexStr);
-						if (regex.test(path)) return true;
-						// Also match inside the folder
-						const folderRegex = new RegExp('^' + p.value.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '/.*');
-						if (folderRegex.test(path)) return true;
+						if (regex.test(targetString)) return true;
+						// Also match inside the folder if it has slash
+						if (hasSlash) {
+							const folderRegex = new RegExp('^' + p.value.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '/.*');
+							if (folderRegex.test(path)) return true;
+						}
 						break;
 					}
 					case 'regex': {
 						const regex = new RegExp(p.value);
-						if (regex.test(path)) return true;
+						if (regex.test(targetString)) return true;
 						break;
 					}
 				}
@@ -191,22 +235,21 @@ export class FileHiderModule implements PluginModule {
 		}
 
 		// 3. Make.md Navigator
-		if (fileHider_targetMakeMd) {
-			// Make.md usually uses something like [data-path] on its items
-			// We might need to inspect actual DOM, but .mk-tree-item is a common class in Make.md
+		if (fileHider_targetMakeMd && this.isMakeMdEnabled()) {
 			const elements = document.querySelectorAll('.mk-tree-item, [data-path].mk-file-item');
 			elements.forEach((el) => {
 				const path = el.getAttribute('data-path') || el.getAttribute('data-id');
 				if (path && typeof path === 'string') {
+					const targetEl = el.closest('.mk-file') || el.closest('.mk-tree-item-wrapper') || el;
 					if (this.matchPattern(path)) {
-						el.classList.add('sanas-file-hidden');
+						targetEl.classList.add('sanas-file-hidden');
 					} else {
-						el.classList.remove('sanas-file-hidden');
+						targetEl.classList.remove('sanas-file-hidden');
 					}
 				}
 			});
 		} else {
-			const elements = document.querySelectorAll('.sanas-file-hidden.mk-tree-item, .sanas-file-hidden.mk-file-item');
+			const elements = document.querySelectorAll('.sanas-file-hidden.mk-file, .sanas-file-hidden.mk-tree-item, .sanas-file-hidden.mk-file-item, .sanas-file-hidden.mk-tree-item-wrapper');
 			elements.forEach(el => el.classList.remove('sanas-file-hidden'));
 		}
 	}

@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import { App, PluginSettingTab, Setting, setIcon } from 'obsidian';
 import SanasObsidianQolPlugin from './main';
 
 export type PatternType = 'regex' | 'wildcard' | 'substring' | 'exact';
@@ -35,6 +35,8 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
  */
 export class SanasObsidianQolSettingTab extends PluginSettingTab {
 	plugin: SanasObsidianQolPlugin;
+	editingIndex: number | null = null;
+	editValue: string = '';
 
 	/**
 	 * Creates an instance of SanasObsidianQolSettingTab.
@@ -81,57 +83,119 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 			containerEl.createEl('h3', { text: 'File/Folder Hider Settings' });
 
 			containerEl.createEl('h4', { text: 'Patterns' });
-			const desc = containerEl.createEl('p', { cls: 'setting-item-description' });
-			desc.setText('Define filename patterns. Files/folders matching these patterns will be hidden. If a folder is hidden, all files within it are also hidden.');
+			const desc = containerEl.createEl('div', { cls: 'setting-item-description' });
+			desc.innerHTML = `
+				<p>Define filename patterns. Files/folders matching these patterns will be hidden. If a folder is hidden, all files within it are also hidden.</p>
+				<p><strong>Matching modes:</strong></p>
+				<ul>
+					<li><strong>Exact:</strong> Matches the exact name or path. (e.g. <code>secret.md</code>)</li>
+					<li><strong>Substring:</strong> Matches if the string exists anywhere in the name or path.</li>
+					<li><strong>Wildcard:</strong> Use <code>*</code> for multiple characters and <code>?</code> for a single character. (e.g. <code>*.txt</code>)</li>
+					<li><strong>Regex:</strong> Advanced regular expression matching.</li>
+				</ul>
+				<p><em>Note: For Exact, Substring, and Wildcard modes, if your pattern contains a slash (<code>/</code>), it will be matched against the full file path. Otherwise, it will only be matched against the file's name.</em></p>
+			`;
+
+			const patternsContainer = containerEl.createDiv({ cls: 'sanas-patterns-container' });
 
 			this.plugin.settings.fileHider_patterns.forEach((pattern, index) => {
-				const setting = new Setting(containerEl)
-					.addDropdown((cb) => {
-						cb.addOption('exact', 'Exact');
-						cb.addOption('substring', 'Substring');
-						cb.addOption('wildcard', 'Wildcard');
-						cb.addOption('regex', 'Regex');
-						cb.setValue(pattern.type);
-						cb.onChange(async (value) => {
-							this.plugin.settings.fileHider_patterns[index].type = value as PatternType;
-							await this.plugin.saveSettings();
-						});
-					})
-					.addText((text) =>
-						text
-							.setPlaceholder('Pattern')
-							.setValue(pattern.value)
-							.onChange(async (value) => {
-								this.plugin.settings.fileHider_patterns[index].value = value;
-								await this.plugin.saveSettings();
-							}),
-					)
-					.addButton((btn) =>
-						btn
-							.setIcon('trash')
-							.setTooltip('Delete pattern')
-							.onClick(async () => {
-								this.plugin.settings.fileHider_patterns.splice(index, 1);
-								await this.plugin.saveSettings();
-								this.display();
-							}),
-					);
-				setting.settingEl.style.borderTop = 'none';
+				const rowEl = patternsContainer.createDiv({ cls: 'sanas-pattern-row' });
+				
+				const selectEl = rowEl.createEl('select', { cls: 'dropdown sanas-pattern-select' });
+				['exact', 'substring', 'wildcard', 'regex'].forEach(opt => {
+					const optionEl = selectEl.createEl('option', { value: opt, text: opt.charAt(0).toUpperCase() + opt.slice(1) });
+					if (pattern.type === opt) optionEl.selected = true;
+				});
+				selectEl.addEventListener('change', async (e) => {
+					this.plugin.settings.fileHider_patterns[index].type = (e.target as HTMLSelectElement).value as PatternType;
+					await this.plugin.saveSettings();
+				});
+
+				if (this.editingIndex === index) {
+					// Edit mode
+					const inputEl = rowEl.createEl('input', { type: 'text', cls: 'sanas-pattern-input' });
+					inputEl.value = this.editValue;
+					inputEl.placeholder = 'Pattern';
+					inputEl.addEventListener('input', (e) => {
+						this.editValue = (e.target as HTMLInputElement).value;
+					});
+					
+					// Pressing Enter confirms
+					inputEl.addEventListener('keydown', async (e) => {
+						if (e.key === 'Enter') {
+							await this.confirmEdit(index);
+						} else if (e.key === 'Escape') {
+							this.cancelEdit();
+						}
+					});
+
+					const actionsEl = rowEl.createDiv({ cls: 'sanas-pattern-actions' });
+					
+					const confirmBtn = actionsEl.createEl('button', { cls: 'clickable-icon' });
+					setIcon(confirmBtn, 'check');
+					confirmBtn.addEventListener('click', async () => {
+						await this.confirmEdit(index);
+					});
+
+					const cancelBtn = actionsEl.createEl('button', { cls: 'clickable-icon' });
+					setIcon(cancelBtn, 'x');
+					cancelBtn.addEventListener('click', () => {
+						this.cancelEdit();
+					});
+					
+					// Focus the input when entering edit mode
+					setTimeout(() => inputEl.focus(), 0);
+				} else {
+					// Display mode
+					const textEl = rowEl.createDiv({ cls: 'sanas-pattern-text' });
+					textEl.setText(pattern.value || '(empty pattern)');
+					if (!pattern.value) textEl.style.fontStyle = 'italic';
+
+					const actionsEl = rowEl.createDiv({ cls: 'sanas-pattern-actions' });
+					
+					const editBtn = actionsEl.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Edit pattern' } });
+					setIcon(editBtn, 'pencil');
+					editBtn.addEventListener('click', () => {
+						this.editingIndex = index;
+						this.editValue = pattern.value;
+						this.display();
+					});
+
+					const deleteBtn = actionsEl.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Delete pattern' } });
+					setIcon(deleteBtn, 'trash');
+					deleteBtn.addEventListener('click', async () => {
+						this.plugin.settings.fileHider_patterns.splice(index, 1);
+						if (this.editingIndex === index) {
+							this.editingIndex = null;
+						} else if (this.editingIndex !== null && this.editingIndex > index) {
+							this.editingIndex--;
+						}
+						await this.plugin.saveSettings();
+						this.display();
+					});
+				}
 			});
 
-			new Setting(containerEl).addButton((btn) =>
+			new Setting(patternsContainer).addButton((btn) =>
 				btn
 					.setButtonText('Add pattern')
 					.setCta()
 					.onClick(async () => {
+						const newIndex = this.plugin.settings.fileHider_patterns.length;
 						this.plugin.settings.fileHider_patterns.push({
 							value: '',
 							type: 'substring',
 						});
+						// Enter edit mode for the new pattern automatically
+						this.editingIndex = newIndex;
+						this.editValue = '';
 						await this.plugin.saveSettings();
 						this.display();
 					}),
 			);
+			
+			// Custom styling block for the settings tab right here or in styles.css
+			// We will add the CSS in styles.css
 
 			containerEl.createEl('h4', { text: 'Hide from:' });
 
@@ -171,5 +235,19 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 						}),
 				);
 		}
+	}
+
+	async confirmEdit(index: number) {
+		if (this.editingIndex !== null) {
+			this.plugin.settings.fileHider_patterns[index].value = this.editValue;
+			this.editingIndex = null;
+			await this.plugin.saveSettings();
+			this.display();
+		}
+	}
+
+	cancelEdit() {
+		this.editingIndex = null;
+		this.display();
 	}
 }
