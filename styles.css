@@ -15,6 +15,20 @@ If your plugin does not need CSS, delete this file.
 	display: none !important;
 }
 
+/* Make.md Navigator: hide the .dropzone row wrapper and collapse all space */
+.sanas-mk-dropzone-hidden {
+	display: none !important;
+	height: 0 !important;
+	min-height: 0 !important;
+	max-height: 0 !important;
+	overflow: hidden !important;
+	padding-top: 0 !important;
+	padding-bottom: 0 !important;
+	margin-top: 0 !important;
+	margin-bottom: 0 !important;
+	border: none !important;
+}
+
 .sanas-patterns-container {
 	background-color: var(--background-secondary);
 	border-radius: var(--radius-m);

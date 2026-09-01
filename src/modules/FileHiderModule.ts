@@ -113,8 +113,9 @@ export class FileHiderModule implements PluginModule {
 				if (mutation.addedNodes.length > 0) {
 					for (let i = 0; i < mutation.addedNodes.length; i++) {
 						const node = mutation.addedNodes[i];
-						if (node.nodeType === Node.ELEMENT_NODE) {
-							const el = node as HTMLElement;
+						if (!node || node.nodeType !== Node.ELEMENT_NODE) continue;
+						{
+						const el = node as HTMLElement;
 
 							// Handle Make.md context menu injection
 							if (el.classList?.contains('mk-menu') && this.lastMakeMdContextPath) {
@@ -160,7 +161,8 @@ export class FileHiderModule implements PluginModule {
 								el.classList?.contains('nav-folder-title') ||
 								el.classList?.contains('search-result-file-title') ||
 								el.classList?.contains('mk-tree-item') ||
-								el.querySelector('.nav-file-title, .nav-folder-title, .search-result-file-title, .mk-tree-item')
+								el.classList?.contains('dropzone') ||
+								el.querySelector('.nav-file-title, .nav-folder-title, .search-result-file-title, .mk-tree-item, .dropzone')
 							) {
 								shouldScan = true;
 							}
@@ -291,31 +293,118 @@ export class FileHiderModule implements PluginModule {
 		}
 
 		// 3. Make.md Navigator
+		// Make.md renders its Navigator as a flat list where every row is:
+		//   <div class="dropzone"><div class="mk-tree-item" data-path="..."></div></div>
+		// Indentation is via --spacing CSS custom property; children height is pre-allocated
+		// on the parent folder's .mk-tree-item via --childrenCount. We must zero that out
+		// for hidden children to eliminate the blank gap.
 		if (fileHider_targetMakeMd && this.isMakeMdEnabled()) {
-			const elements = document.querySelectorAll('.mk-tree-item, [data-path].mk-file-item');
-			elements.forEach((el) => {
-				const path = el.getAttribute('data-path') || el.getAttribute('data-id');
-				if (path && typeof path === 'string') {
-					// Use an expanded selector to find the absolute positioned row wrapper
-					const targetEl = el.closest('.mk-list-item') || el.closest('.mk-file') || el.closest('.mk-tree-item-wrapper') || el.parentElement || el;
-					if (this.matchPattern(path)) {
-						(targetEl as HTMLElement).classList.add('sanas-file-hidden');
-					} else {
-						(targetEl as HTMLElement).classList.remove('sanas-file-hidden');
-					}
-				}
-			});
+			const navigatorEl = document.querySelector('.workspace-leaf-content[data-type="mk-path-view"]');
+			if (navigatorEl) {
+				this.applyMakeMdNavigatorHiding(navigatorEl as HTMLElement);
+			}
 		} else {
-			const elements = document.querySelectorAll('.sanas-file-hidden.mk-list-item, .sanas-file-hidden.mk-file, .sanas-file-hidden.mk-tree-item, .sanas-file-hidden.mk-file-item, .sanas-file-hidden.mk-tree-item-wrapper, .sanas-file-hidden');
-			elements.forEach(el => el.classList.remove('sanas-file-hidden'));
+			this.clearMakeMdNavigatorHiding();
 		}
 	}
 
+	/**
+	 * Applies or removes the hidden state for all items in the Make.md Navigator panel.
+	 * Handles both the individual row (.dropzone) and the parent folder's pre-allocated
+	 * space (--childrenCount CSS custom property) so no blank gap is left behind.
+	 * @param navigatorEl - The Make.md Navigator .workspace-leaf-content element.
+	 */
+	private applyMakeMdNavigatorHiding(navigatorEl: HTMLElement): void {
+		// Map of parentFolderPath → number of hidden children (for --childrenCount adjustment)
+		const hiddenCountByParent = new Map<string, number>();
+
+		const items = navigatorEl.querySelectorAll<HTMLElement>('.mk-tree-item[data-path]');
+		items.forEach((itemEl) => {
+			const path = itemEl.getAttribute('data-path');
+			if (!path) return;
+
+			const dropzone = itemEl.parentElement;
+			const isHidden = this.matchPattern(path);
+
+			if (isHidden) {
+				// Hide the row itself
+				itemEl.classList.add('sanas-file-hidden');
+				if (dropzone?.classList.contains('dropzone')) {
+					dropzone.classList.add('sanas-mk-dropzone-hidden');
+				}
+
+				// Track hidden children count per parent folder path
+				const parentPath = path.includes('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+				if (parentPath) {
+					hiddenCountByParent.set(parentPath, (hiddenCountByParent.get(parentPath) ?? 0) + 1);
+				}
+			} else {
+				// Restore the row
+				itemEl.classList.remove('sanas-file-hidden');
+				if (dropzone?.classList.contains('dropzone')) {
+					dropzone.classList.remove('sanas-mk-dropzone-hidden');
+				}
+			}
+		});
+
+		// For every parent folder that has hidden children, zero out its --childrenCount
+		// to collapse the pre-allocated gap. We store the original value on a data attribute
+		// so it can be restored when items are un-hidden.
+		hiddenCountByParent.forEach((_count, parentPath) => {
+			const folderEl = navigatorEl.querySelector<HTMLElement>(`.mk-tree-item[data-path="${CSS.escape(parentPath)}"]`);
+			if (!folderEl) return;
+
+			// Count how many children are still visible under this parent
+			const totalChildren = navigatorEl.querySelectorAll(`.mk-tree-item[data-path^="${CSS.escape(parentPath)}/"]`).length;
+			const hiddenChildren = hiddenCountByParent.get(parentPath) ?? 0;
+			const visibleChildren = totalChildren - hiddenChildren;
+
+			if (visibleChildren <= 0) {
+				// All children hidden — collapse the parent's reserved space entirely
+				if (!folderEl.dataset.sanasOrigChildrenCount) {
+					folderEl.dataset.sanasOrigChildrenCount = folderEl.style.getPropertyValue('--childrenCount') || '';
+				}
+				folderEl.style.setProperty('--childrenCount', '0px');
+			} else {
+				// Some children still visible — restore original value so Make.md can manage it
+				const orig = folderEl.dataset.sanasOrigChildrenCount;
+				if (orig !== undefined) {
+					folderEl.style.setProperty('--childrenCount', orig || '');
+					delete folderEl.dataset.sanasOrigChildrenCount;
+				}
+			}
+		});
+	}
+
+	/**
+	 * Removes all Make.md Navigator hiding applied by this plugin and restores
+	 * any patched --childrenCount values to their originals.
+	 */
+	private clearMakeMdNavigatorHiding(): void {
+		document.querySelectorAll<HTMLElement>('.sanas-mk-dropzone-hidden').forEach(el => {
+			el.classList.remove('sanas-mk-dropzone-hidden');
+		});
+		document.querySelectorAll<HTMLElement>('[data-type="mk-path-view"] .sanas-file-hidden').forEach(el => {
+			el.classList.remove('sanas-file-hidden');
+		});
+		// Restore any patched --childrenCount values
+		document.querySelectorAll<HTMLElement>('[data-sanas-orig-children-count]').forEach(el => {
+			const orig = el.dataset.sanasOrigChildrenCount;
+			if (orig !== undefined) {
+				el.style.setProperty('--childrenCount', orig || '');
+				delete el.dataset.sanasOrigChildrenCount;
+			}
+		});
+	}
+
 	private unhideAll() {
-		const elements = document.querySelectorAll('.sanas-file-hidden');
+		const elements = document.querySelectorAll<HTMLElement>('.sanas-file-hidden');
 		elements.forEach(el => el.classList.remove('sanas-file-hidden'));
 
-		const parents = document.querySelectorAll('.sanas-file-hidden-parent');
+		const parents = document.querySelectorAll<HTMLElement>('.sanas-file-hidden-parent');
 		parents.forEach(el => el.classList.remove('sanas-file-hidden-parent'));
+
+		// Also clean up Make.md-specific overrides
+		this.clearMakeMdNavigatorHiding();
 	}
 }

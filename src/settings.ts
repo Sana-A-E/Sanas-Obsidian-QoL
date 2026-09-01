@@ -107,7 +107,8 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 					if (pattern.type === opt) optionEl.selected = true;
 				});
 				selectEl.addEventListener('change', async (e) => {
-					this.plugin.settings.fileHider_patterns[index].type = (e.target as HTMLSelectElement).value as PatternType;
+					const pattern = this.plugin.settings.fileHider_patterns[index];
+					if (pattern) pattern.type = (e.target as HTMLSelectElement).value as PatternType;
 					await this.plugin.saveSettings();
 				});
 
@@ -239,7 +240,8 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 
 	async confirmEdit(index: number) {
 		if (this.editingIndex !== null) {
-			this.plugin.settings.fileHider_patterns[index].value = this.editValue;
+			const pattern = this.plugin.settings.fileHider_patterns[index];
+			if (pattern) pattern.value = this.editValue;
 			this.editingIndex = null;
 			await this.plugin.saveSettings();
 			this.display();
