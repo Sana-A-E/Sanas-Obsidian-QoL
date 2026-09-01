@@ -17,6 +17,7 @@ export interface SanasObsidianQolSettings {
 	fileHider_targetFiles: boolean;
 	fileHider_targetSearch: boolean;
 	fileHider_targetMakeMd: boolean;
+	fileHider_lastSyncedMakeMdFiles: string[];
 }
 
 /**
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
 	fileHider_targetFiles: true,
 	fileHider_targetSearch: true,
 	fileHider_targetMakeMd: true,
+	fileHider_lastSyncedMakeMdFiles: [],
 };
 
 /**
