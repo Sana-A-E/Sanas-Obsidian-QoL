@@ -77,78 +77,118 @@ If your plugin does not need CSS, delete this file.
 }
 
 /*
+ * MarkdownRenderer.render() adds the `markdown-rendered` class to our wrapper.
+ * Obsidian's reading-view CSS applies generous spacing via `.markdown-rendered`
+ * selectors (e.g. list-spacing, paragraph margins). Override all spacing-related
+ * CSS custom properties so those rules compute to compact values.
+ */
+.sanas-table-cell-wrapper {
+	--list-spacing: 0em;
+	--p-spacing: 0em;
+	--list-indent: 1.4em;
+}
+
+/*
  * Remove the default top/bottom margins that MarkdownRenderer places around
  * block elements (e.g. <p>).  Without this, a single <br> in a cell produces
  * paragraph-level spacing (looks like two blank lines) instead of a normal
  * single line-break.
+ *
+ * Double-class selector (.sanas-table-cell-wrapper.markdown-rendered) beats
+ * Obsidian's single-class `.markdown-rendered` rules regardless of load order.
  */
+.sanas-table-cell-wrapper.markdown-rendered > *:first-child,
 .sanas-table-cell-wrapper > *:first-child {
 	margin-top: 0 !important;
+	margin-block-start: 0 !important;
 }
 
+.sanas-table-cell-wrapper.markdown-rendered > *:last-child,
 .sanas-table-cell-wrapper > *:last-child {
 	margin-bottom: 0 !important;
+	margin-block-end: 0 !important;
 }
 
 /* Tighten paragraph spacing so it matches the rhythm of a hard line-break. */
+.sanas-table-cell-wrapper.markdown-rendered p,
 .sanas-table-cell-wrapper p {
 	margin-block-start: 0.3em;
 	margin-block-end: 0.3em;
 }
 
+.sanas-table-cell-wrapper.markdown-rendered p:first-child,
 .sanas-table-cell-wrapper p:first-child {
 	margin-block-start: 0;
 }
 
+.sanas-table-cell-wrapper.markdown-rendered p:last-child,
 .sanas-table-cell-wrapper p:last-child {
 	margin-block-end: 0;
 }
 
-/* Prevent nested lists / blockquotes from leaking outside cell bounds. */
+/*
+ * List and list-item spacing overrides.
+ * The double-class selector ensures these rules beat Obsidian's own
+ * `.markdown-rendered ul/ol/li` rules even when Obsidian's stylesheet
+ * loads after ours.
+ */
+.sanas-table-cell-wrapper.markdown-rendered ul,
+.sanas-table-cell-wrapper.markdown-rendered ol,
 .sanas-table-cell-wrapper ul,
 .sanas-table-cell-wrapper ol {
 	margin: 0 !important;
-	margin-top: 0 !important;
-	margin-bottom: 0 !important;
-	margin-block-start: 0 !important;
-	margin-block-end: 0 !important;
+	margin-block: 0 !important;
 	padding-top: 0 !important;
 	padding-bottom: 0 !important;
-	padding-block-start: 0 !important;
-	padding-block-end: 0 !important;
+	padding-block: 0 !important;
 	padding-inline-start: 1.4em !important;
 }
 
 /*
- * MarkdownRenderer wraps each list item's text in a <p> tag, which adds
+ * MarkdownRenderer may wrap each list item's text in a <p> tag, which adds
  * paragraph-level spacing between items. Collapse those margins so list
  * items in table cells are visually compact.
  */
-.sanas-table-cell-wrapper li > p,
-.sanas-table-cell-wrapper li > p:first-child,
-.sanas-table-cell-wrapper li > p:last-child {
+.sanas-table-cell-wrapper.markdown-rendered li > p,
+.sanas-table-cell-wrapper li > p {
 	margin: 0 !important;
-	margin-top: 0 !important;
-	margin-bottom: 0 !important;
-	margin-block-start: 0 !important;
-	margin-block-end: 0 !important;
+	margin-block: 0 !important;
 	padding: 0 !important;
-	padding-top: 0 !important;
-	padding-bottom: 0 !important;
-	padding-block-start: 0 !important;
-	padding-block-end: 0 !important;
+	padding-block: 0 !important;
 }
 
+.sanas-table-cell-wrapper.markdown-rendered li,
 .sanas-table-cell-wrapper li {
 	margin: 0 !important;
-	margin-top: 0 !important;
-	margin-bottom: 0 !important;
-	margin-block-start: 0 !important;
-	margin-block-end: 0 !important;
+	margin-block: 0 !important;
 	padding-top: 0 !important;
 	padding-bottom: 0 !important;
-	padding-block-start: 0 !important;
-	padding-block-end: 0 !important;
+	padding-block: 0 !important;
+}
+
+/*
+ * Any element-wrapping divs MarkdownRenderer may produce (e.g. .el-ul,
+ * .el-ol, .el-p) carry block-level margins. Zero them out inside cells.
+ */
+.sanas-table-cell-wrapper.markdown-rendered div[class^="el-"],
+.sanas-table-cell-wrapper div[class^="el-"] {
+	margin: 0 !important;
+	margin-block: 0 !important;
+	padding: 0 !important;
+	padding-block: 0 !important;
+}
+
+/* Checkbox list items: slightly more horizontal padding for the label text. */
+.sanas-table-cell-wrapper.markdown-rendered .task-list-item-checkbox,
+.sanas-table-cell-wrapper .task-list-item-checkbox,
+.sanas-table-cell-wrapper.markdown-rendered input[type="checkbox"],
+.sanas-table-cell-wrapper input[type="checkbox"] {
+	margin-inline-end: 0.35em;
+}
+
+.sanas-table-cell-wrapper.markdown-rendered .contains-task-list,
+.sanas-table-cell-wrapper .contains-task-list {
+	padding-inline-start: 1.6em !important;
 }
 
 .sanas-table-cell-wrapper blockquote {

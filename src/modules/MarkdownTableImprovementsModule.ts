@@ -101,10 +101,9 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 
 		// When focus leaves a Live Preview cell, re-queue the table for
 		// re-processing (applies rich formatting again after editing ends).
-		// We wait two animation frames: the first lets CM6 synchronously finish
-		// its blur-handling (e.g. committing edits back into the table-cell-wrapper
-		// DOM), and the second gives any follow-up microtasks a chance to settle
-		// before we read the cell's updated content.
+		// We use setTimeout (150 ms) instead of requestAnimationFrame because
+		// CM6 may commit edits back into the .table-cell-wrapper DOM across
+		// multiple microtask / rAF cycles; a fixed delay is more reliable.
 		plugin.registerDomEvent(document, 'focusout', (e: FocusEvent) => {
 			const target = e.target as HTMLElement;
 			const cell = target.closest<HTMLElement>(
@@ -115,19 +114,14 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 			);
 			if (!table) return;
 
-			// First rAF: CM6 finishes its synchronous blur/commit DOM updates.
-			window.requestAnimationFrame(() => {
-				// Explicitly reset the cell that was being edited so that its
-				// PROCESSED_ATTR is cleared and processCell reads fresh CM6 content
-				// rather than skipping the cell due to the stale processed flag.
+			window.setTimeout(() => {
+				// Reset the edited cell so PROCESSED_ATTR is cleared and
+				// processCell will read fresh CM6 content.
 				if (cell) this.resetCell(cell);
 
-				// Second rAF: any follow-up microtasks / CM6 reconciliation settle.
-				window.requestAnimationFrame(() => {
-					this.pendingTables.add(table);
-					if (!this.isProcessing) void this.drainQueue();
-				});
-			});
+				this.pendingTables.add(table);
+				if (!this.isProcessing) void this.drainQueue();
+			}, 150);
 		});
 	}
 
@@ -459,7 +453,11 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	private setupLivePreviewObserver(): void {
 		this.livePreviewObserver = new MutationObserver((mutations) => {
 			for (const mutation of mutations) {
-				// Catch edits or text changes inside tables
+				// Catch edits or text changes inside tables.
+				// If the change happened inside an already-processed cell (but
+				// NOT inside our own wrapper), it means CM6 updated the
+				// underlying .table-cell-wrapper content. Reset the cell so
+				// processTable will re-render it with the fresh content.
 				if (mutation.type === 'childList' || mutation.type === 'characterData') {
 					const target = mutation.target as Node;
 					const el = (target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement) as HTMLElement;
@@ -467,6 +465,21 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 					if (el && !el.hasClass(WRAPPER_CLASS) && !el.closest(`.${WRAPPER_CLASS}`)) {
 						const closestTable = el.closest('table');
 						if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
+							// Only reset a processed cell if the mutation
+							// happened inside Obsidian's .table-cell-wrapper
+							// (i.e. CM6 updated the underlying content).
+							// Mutations caused by our own wrapper being
+							// added/removed to the cell must NOT trigger a
+							// reset, otherwise we enter an infinite loop.
+							const cell = el.closest<HTMLElement>('td, th');
+							if (cell?.hasAttribute(PROCESSED_ATTR)) {
+								const insideObsidianWrapper =
+									el.hasClass(OBSIDIAN_CELL_WRAPPER_CLASS) ||
+									!!el.closest(`.${OBSIDIAN_CELL_WRAPPER_CLASS}`);
+								if (insideObsidianWrapper) {
+									this.resetCell(cell);
+								}
+							}
 							this.pendingTables.add(closestTable as HTMLTableElement);
 						}
 					}
