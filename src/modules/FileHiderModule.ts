@@ -359,7 +359,9 @@ export class FileHiderModule implements PluginModule {
 			// Dispatch event BEFORE saveSettings, passing `{ path: '/' }` which forces Make.md 
 			// to rebuild its tree immediately, bypassing any React state delays.
 			if (superstate.eventsDispatcher && typeof superstate.eventsDispatcher.dispatchEvent === 'function') {
+				superstate.eventsDispatcher.dispatchEvent('settingsChanged');
 				superstate.eventsDispatcher.dispatchEvent('spaceStateUpdated', { path: '/' });
+				superstate.eventsDispatcher.dispatchEvent('superstateUpdated', null);
 			}
 			// Do NOT await saveSettings to prevent UI blocking
 			superstate.saveSettings().catch(console.error);
@@ -396,7 +398,9 @@ export class FileHiderModule implements PluginModule {
 		if (settingsChanged) {
 			superstate.settings.hiddenFiles = hiddenFiles;
 			if (superstate.eventsDispatcher && typeof superstate.eventsDispatcher.dispatchEvent === 'function') {
+				superstate.eventsDispatcher.dispatchEvent('settingsChanged');
 				superstate.eventsDispatcher.dispatchEvent('spaceStateUpdated', { path: '/' });
+				superstate.eventsDispatcher.dispatchEvent('superstateUpdated', null);
 			}
 			superstate.saveSettings().catch(console.error);
 		}
