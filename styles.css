@@ -59,6 +59,15 @@ If your plugin does not need CSS, delete this file.
 /* ── Markdown Table Improvements ──────────────────────────────────────────── */
 
 /*
+ * Hides Obsidian's .table-cell-wrapper while our own rendered wrapper is
+ * displayed. Toggled via addClass/removeClass instead of inline style so that
+ * theming and CSS overrides remain possible.
+ */
+.sanas-cell-hidden {
+	display: none !important;
+}
+
+/*
  * Remove the default top/bottom margins that MarkdownRenderer places around
  * block elements (e.g. <p>).  Without this, a single <br> in a cell produces
  * paragraph-level spacing (looks like two blank lines) instead of a normal
@@ -94,7 +103,31 @@ If your plugin does not need CSS, delete this file.
 	padding-inline-start: 1.4em;
 }
 
+/*
+ * MarkdownRenderer wraps each list item's text in a <p> tag, which adds
+ * paragraph-level spacing between items. Collapse those margins so list
+ * items in table cells are visually compact.
+ */
+.sanas-table-cell-wrapper li > p {
+	margin-block-start: 0;
+	margin-block-end: 0;
+}
+
+.sanas-table-cell-wrapper li {
+	margin-block-start: 0;
+	margin-block-end: 0;
+}
+
 .sanas-table-cell-wrapper blockquote {
 	margin-block-start: 0.2em;
 	margin-block-end: 0.2em;
+}
+
+/*
+ * MarkdownRenderer sometimes emits a trailing empty <p> element after
+ * callout blocks. Hide these to prevent the extra visual gap at the bottom
+ * of cells containing callouts.
+ */
+.sanas-table-cell-wrapper p:empty {
+	display: none;
 }
