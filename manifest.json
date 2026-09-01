@@ -4,7 +4,7 @@
 
 	"version": "1.0.0",
 	"minAppVersion": "1.0.0",
-	"description": "Adds improvements and new features to Obsidian and supported plugins.",
+	"description": "Modular Quality of Life improvements for Obsidian, including file/folder hiding, UI decluttering, and plugin enhancements.",
 	"author": "Sana",
 	"isDesktopOnly": false
 }
