@@ -92,8 +92,20 @@ export class FileHiderModule implements PluginModule {
 		return !!(this.app as any).plugins?.plugins['make-md'];
 	}
 
+	private lastMakeMdContextPath = '';
+
 	private startObserver() {
 		if (this.observer) return;
+
+		// Capture context menu to know which file Make.md menu is for
+		document.addEventListener('contextmenu', (e) => {
+			if (!this.isMakeMdEnabled()) return;
+			const target = e.target as HTMLElement;
+			const fileEl = target.closest('[data-path]');
+			if (fileEl) {
+				this.lastMakeMdContextPath = fileEl.getAttribute('data-path') || '';
+			}
+		}, { capture: true });
 
 		this.observer = new MutationObserver((mutations) => {
 			let shouldScan = false;
@@ -103,6 +115,45 @@ export class FileHiderModule implements PluginModule {
 						const node = mutation.addedNodes[i];
 						if (node.nodeType === Node.ELEMENT_NODE) {
 							const el = node as HTMLElement;
+
+							// Handle Make.md context menu injection
+							if (el.classList?.contains('mk-menu') && this.lastMakeMdContextPath) {
+								const pathToHide = this.lastMakeMdContextPath;
+								this.lastMakeMdContextPath = '';
+								
+								// Wait slightly for Make.md to render the menu items
+								setTimeout(() => {
+									const allDivs = Array.from(el.querySelectorAll('div'));
+									for (const item of allDivs) {
+										if (item.textContent?.trim() === 'Hide') {
+											// Intercept click in the capture phase to override Make.md's native Hide
+											item.addEventListener('click', async (e) => {
+												e.stopPropagation();
+												e.preventDefault();
+												
+												this.plugin.settings.fileHider_patterns.push({
+													type: 'exact',
+													value: pathToHide
+												});
+												await this.plugin.saveSettings();
+												
+												// Refresh Settings UI if open
+												if (this.plugin.settingTab && typeof this.plugin.settingTab.display === 'function') {
+													const activeTab = (this.app as any).setting?.activeTab;
+													if (activeTab && activeTab.id === this.plugin.manifest.id) {
+														this.plugin.settingTab.display();
+													}
+												}
+												
+												// Simulate a click on the body to let Make.md cleanly close the menu
+												document.body.click();
+											}, { capture: true });
+											break;
+										}
+									}
+								}, 50);
+							}
+
 							// Check if the added node is or contains something we care about
 							if (
 								el.classList?.contains('nav-file-title') ||
@@ -112,12 +163,10 @@ export class FileHiderModule implements PluginModule {
 								el.querySelector('.nav-file-title, .nav-folder-title, .search-result-file-title, .mk-tree-item')
 							) {
 								shouldScan = true;
-								break;
 							}
 						}
 					}
 				}
-				if (shouldScan) break;
 			}
 
 			if (shouldScan) {
@@ -247,16 +296,17 @@ export class FileHiderModule implements PluginModule {
 			elements.forEach((el) => {
 				const path = el.getAttribute('data-path') || el.getAttribute('data-id');
 				if (path && typeof path === 'string') {
-					const targetEl = el.closest('.mk-file') || el.closest('.mk-tree-item-wrapper') || el;
+					// Use an expanded selector to find the absolute positioned row wrapper
+					const targetEl = el.closest('.mk-list-item') || el.closest('.mk-file') || el.closest('.mk-tree-item-wrapper') || el.parentElement || el;
 					if (this.matchPattern(path)) {
-						targetEl.classList.add('sanas-file-hidden');
+						(targetEl as HTMLElement).classList.add('sanas-file-hidden');
 					} else {
-						targetEl.classList.remove('sanas-file-hidden');
+						(targetEl as HTMLElement).classList.remove('sanas-file-hidden');
 					}
 				}
 			});
 		} else {
-			const elements = document.querySelectorAll('.sanas-file-hidden.mk-file, .sanas-file-hidden.mk-tree-item, .sanas-file-hidden.mk-file-item, .sanas-file-hidden.mk-tree-item-wrapper');
+			const elements = document.querySelectorAll('.sanas-file-hidden.mk-list-item, .sanas-file-hidden.mk-file, .sanas-file-hidden.mk-tree-item, .sanas-file-hidden.mk-file-item, .sanas-file-hidden.mk-tree-item-wrapper, .sanas-file-hidden');
 			elements.forEach(el => el.classList.remove('sanas-file-hidden'));
 		}
 	}
