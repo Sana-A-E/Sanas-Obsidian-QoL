@@ -172,10 +172,15 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// and list markers are not recognized by MarkdownRenderer.
 		html = html.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
 
-		// Remove all actual newline characters (e.g. from pretty-printed SVGs).
+		// Remove all actual newline characters and carriage returns (e.g. from pretty-printed SVGs).
 		// Real line breaks in Obsidian tables are stored as <br> tags.
-		// If left in, MarkdownRenderer may convert them to unexpected <br> tags.
-		html = html.replace(/\n/g, ' ');
+		// If left in, MarkdownRenderer may convert them to unexpected <br> tags causing huge height jumps.
+		html = html.replace(/[\r\n]+/g, ' ');
+
+		// Workaround for Obsidian's parser occasionally treating asterisk lists
+		// as italics inside table cells. Normalize all asterisk list markers to hyphens early.
+		// We match start of string, or after <br>, with optional spaces, followed by an asterisk and a space.
+		html = html.replace(/(^|<br\s*\/?>)(\s*)\*\s/gi, '$1$2- ');
 
 		// Step 1: Reconstruct fenced code blocks.
 		// Obsidian's table widget encodes multiline code fences as <code> elements
@@ -215,11 +220,6 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// Step 4: Restore the inline break placeholders as literal <br> HTML
 		// so MarkdownRenderer renders them as single line breaks within a <p>.
 		html = html.replace(new RegExp(INLINE_BR_MARKER, 'g'), '<br>');
-
-		// Step 5: Workaround for Obsidian's parser occasionally treating asterisk lists
-		// as italics inside table cells. Normalize all asterisk list markers to hyphens.
-		// We do this after line breaks are restored to catch both start-of-line and post-break markers.
-		html = html.replace(/(^|\n)(\s*)\*\s/g, '$1$2- ');
 
 		return html;
 	}
@@ -457,11 +457,9 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 				// Catch when CodeMirror finishes editing a cell (removes .mod-active or .is-active)
 				if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
 					const el = mutation.target as HTMLElement;
-					if (el.tagName === 'TD' || el.tagName === 'TH' || el.tagName === 'TR') {
-						const closestTable = el.closest('table');
-						if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
-							this.pendingTables.add(closestTable as HTMLTableElement);
-						}
+					const closestTable = el.closest('table');
+					if (closestTable && closestTable.closest(LIVE_PREVIEW_SELECTOR)) {
+						this.pendingTables.add(closestTable as HTMLTableElement);
 					}
 				}
 
