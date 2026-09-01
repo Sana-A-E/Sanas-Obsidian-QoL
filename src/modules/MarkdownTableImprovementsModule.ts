@@ -7,6 +7,9 @@ const WRAPPER_CLASS = 'sanas-table-cell-wrapper';
 /** Attribute used to mark cells as already processed (idempotency guard). */
 const PROCESSED_ATTR = 'data-sanas-table-processed';
 
+/** Regex patterns that identify the start of a Markdown block element. */
+const BLOCK_START_RE = /^([-*+]\s|\d+\.\s|>|```|#{1,6}\s)/;
+
 export class MarkdownTableImprovementsModule implements PluginModule {
 	id = 'markdownTableImprovements';
 	name = 'Markdown Table Improvements';
@@ -16,8 +19,6 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	private app!: App;
 	private plugin!: SanasObsidianQolPlugin;
 	private livePreviewObserver: MutationObserver | null = null;
-	/** Guard to prevent the observer from re-triggering while we modify the DOM. */
-	private isProcessingMutation = false;
 
 	// -------------------------------------------------------------------------
 	// PluginModule lifecycle
@@ -54,21 +55,24 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	/**
 	 * Process all cells in a table.
 	 *
-	 * @param table     - The table element to process.
-	 * @param sourcePath - Vault-relative path of the source file (may be '' for live preview).
-	 * @param resetFirst - When true, strip any previous processing before re-running.
+	 * @param table      - The table element to process.
+	 * @param sourcePath - Vault-relative path of the source file.
+	 * @param resetFirst - When true, strips any prior processing before re-running.
 	 */
-	private processTable(
+	private async processTable(
 		table: HTMLTableElement,
 		sourcePath: string,
 		resetFirst: boolean,
-	) {
+	): Promise<void> {
 		if (resetFirst) {
 			this.resetTable(table);
 		}
-		table.querySelectorAll('th, td').forEach((cell) => {
-			this.processCell(cell as HTMLElement, sourcePath);
-		});
+		// Process cells sequentially so the DOM is not corrupted by concurrent
+		// async renders writing to the same cell.
+		const cells = Array.from(table.querySelectorAll<HTMLElement>('th, td'));
+		for (const cell of cells) {
+			await this.processCell(cell, sourcePath);
+		}
 	}
 
 	/**
@@ -77,8 +81,8 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	 *
 	 * @param table - The table element to reset.
 	 */
-	private resetTable(table: Element) {
-		table.querySelectorAll(`th, td`).forEach((cell) => {
+	private resetTable(table: Element): void {
+		table.querySelectorAll('th, td').forEach((cell) => {
 			cell.querySelectorAll(`.${WRAPPER_CLASS}`).forEach((w) => w.remove());
 			cell.removeAttribute(PROCESSED_ATTR);
 		});
@@ -87,25 +91,59 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	/**
 	 * Extract the Markdown source text from a table cell's rendered HTML.
 	 *
-	 * The approach clones the cell, replaces `<br>` elements with newline
-	 * text nodes, then reads `textContent`. This correctly decodes all HTML
-	 * entities (including `&lt;` → `<`) without any manual string replacement,
-	 * avoiding the backslash-escape issues of previous approaches.
+	 * The approach:
+	 * 1. Clones the cell DOM to avoid mutating the live tree.
+	 * 2. For each `<br>`, checks what immediately follows it.
+	 *    - If the next text starts a Markdown block element (list, quote, fence):
+	 *      replaces with `\n` so the block is parsed correctly.
+	 *    - Otherwise replaces with `  \n` (Markdown hard line break) so the text
+	 *      stays within a single `<p>` and renders as a single `<br>`, not as two
+	 *      separate paragraphs.
+	 * 3. Reads `textContent`, which automatically decodes all HTML entities
+	 *    (`&lt;` → `<`, `&gt;` → `>`, etc.) without any manual string substitution.
 	 *
 	 * @param cell - The `<td>` or `<th>` element to extract text from.
 	 * @returns The reconstructed Markdown string.
 	 */
 	private extractMarkdown(cell: HTMLElement): string {
 		const clone = cell.cloneNode(true) as HTMLElement;
-		// Replace every <br> with a literal newline before reading textContent.
-		clone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+
+		clone.querySelectorAll('br').forEach((br) => {
+			const nextText = this.textOfNextSibling(br).trimStart();
+			const isBlockStart = BLOCK_START_RE.test(nextText);
+			// Hard line break (two trailing spaces + newline) keeps sibling text
+			// lines inside a single <p> so they render as one visual line break.
+			br.replaceWith(isBlockStart ? '\n' : '  \n');
+		});
+
 		return clone.textContent ?? '';
+	}
+
+	/**
+	 * Returns the text content of the first non-empty sibling node after `el`.
+	 *
+	 * @param el - The reference element.
+	 * @returns The trimmed text of the next meaningful sibling, or ''.
+	 */
+	private textOfNextSibling(el: ChildNode): string {
+		let next: ChildNode | null = el.nextSibling;
+		while (next) {
+			const text =
+				next.nodeType === Node.TEXT_NODE
+					? next.textContent ?? ''
+					: next.nodeType === Node.ELEMENT_NODE
+					? (next as HTMLElement).textContent ?? ''
+					: '';
+			if (text.trim()) return text;
+			next = next.nextSibling;
+		}
+		return '';
 	}
 
 	/**
 	 * Determine whether a cell's content needs rich-text re-rendering.
 	 * We check for `<br>` (multiline), list markers, todo syntax, blockquotes,
-	 * or fenced code blocks.
+	 * or fenced code blocks in the cell's raw HTML.
 	 *
 	 * @param cell - The cell element to inspect.
 	 * @returns True if the cell should be processed.
@@ -129,11 +167,12 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	 * @param cell       - The `<td>` or `<th>` element to process.
 	 * @param sourcePath - Vault-relative path used to resolve internal links.
 	 */
-	private async processCell(cell: HTMLElement, sourcePath: string) {
+	private async processCell(cell: HTMLElement, sourcePath: string): Promise<void> {
 		if (cell.hasAttribute(PROCESSED_ATTR)) return;
 		if (!this.cellNeedsProcessing(cell)) return;
 
-		// Mark immediately (before the async gap) to prevent double-processing.
+		// Mark before the async gap to prevent a concurrent call from also
+		// attempting to process the same cell.
 		cell.setAttribute(PROCESSED_ATTR, 'true');
 
 		const markdownText = this.extractMarkdown(cell);
@@ -151,9 +190,10 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// Guard: the cell may have been disconnected during the async render.
 		if (!cell.isConnected) return;
 
-		// Replace cell contents entirely. In Reading View this is always safe.
-		// In Live Preview the widget is fully rebuilt by CM when editing starts,
-		// so we own the rendered state between edits.
+		// Replace cell contents with our rendered wrapper.
+		// In Reading View this is always safe.
+		// In Live Preview, CodeMirror rebuilds the widget fresh on every
+		// edit session, so we own the rendered state between edits.
 		cell.empty();
 		cell.appendChild(wrapper);
 	}
@@ -165,12 +205,15 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	/**
 	 * Set up a MutationObserver to detect when CodeMirror adds or replaces
 	 * `.cm-table-widget` elements in the editor DOM, then re-process them.
+	 *
+	 * Key design decision: we explicitly filter out mutations caused by our
+	 * own wrapper additions. Without this filter, `cell.appendChild(wrapper)`
+	 * would re-trigger the observer, which would call `resetTable` (removing
+	 * the wrapper just added) and then fail to re-process because the cell
+	 * is now empty.
 	 */
-	private setupLivePreviewObserver() {
+	private setupLivePreviewObserver(): void {
 		this.livePreviewObserver = new MutationObserver((mutations) => {
-			if (this.isProcessingMutation) return;
-
-			// Collect the distinct `.cm-table-widget` ancestors of mutated nodes.
 			const widgetsToProcess = new Set<Element>();
 
 			for (const mutation of mutations) {
@@ -179,6 +222,14 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 				mutation.addedNodes.forEach((node) => {
 					if (node.nodeType !== Node.ELEMENT_NODE) return;
 					const el = node as HTMLElement;
+
+					// *** Skip our own wrapper additions ***
+					// Without this guard, adding our wrapper div triggers the
+					// observer again, which resets and re-processes the now-empty
+					// cell, causing the cell to stay permanently empty.
+					if (el.hasClass(WRAPPER_CLASS) || el.closest(`.${WRAPPER_CLASS}`)) {
+						return;
+					}
 
 					// Direct widget addition.
 					if (el.hasClass('cm-table-widget')) {
@@ -196,7 +247,9 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 			}
 
 			if (widgetsToProcess.size > 0) {
-				this.processWidgets(widgetsToProcess);
+				// processWidgets is async; fire and forget. The observer is
+				// protected from infinite loops by the WRAPPER_CLASS filter above.
+				void this.processWidgets(widgetsToProcess);
 			}
 		});
 
@@ -206,7 +259,10 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		});
 
 		// Process any widgets already present when the module loads.
-		this.processAllLivePreviewTables();
+		const existing = new Set(document.querySelectorAll('.cm-table-widget'));
+		if (existing.size > 0) {
+			void this.processWidgets(existing);
+		}
 	}
 
 	/**
@@ -215,34 +271,17 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	 *
 	 * @param widgets - Set of widget elements to process.
 	 */
-	private processWidgets(widgets: Set<Element>) {
-		this.isProcessingMutation = true;
-		try {
-			for (const widget of widgets) {
-				// Skip if the user is actively editing inside this widget.
-				if (widget.contains(document.activeElement)) continue;
+	private async processWidgets(widgets: Set<Element>): Promise<void> {
+		for (const widget of widgets) {
+			// Skip if the user is actively editing inside this widget.
+			if (widget.contains(document.activeElement)) continue;
 
-				const table = widget.querySelector('table');
-				if (table) {
-					// resetFirst = true so we never accumulate duplicate wrappers.
-					this.processTable(table as HTMLTableElement, '', true);
-				}
+			const table = widget.querySelector('table');
+			if (table) {
+				// resetFirst = true: always clean slate to prevent stale wrappers
+				// from a previous processing cycle accumulating alongside fresh content.
+				await this.processTable(table as HTMLTableElement, '', true);
 			}
-		} finally {
-			this.isProcessingMutation = false;
-		}
-	}
-
-	/**
-	 * Scan the entire document for `.cm-table-widget` tables and process them.
-	 * Used on initial load.
-	 */
-	private processAllLivePreviewTables() {
-		const allWidgets = new Set(
-			document.querySelectorAll('.cm-table-widget'),
-		);
-		if (allWidgets.size > 0) {
-			this.processWidgets(allWidgets);
 		}
 	}
 }
