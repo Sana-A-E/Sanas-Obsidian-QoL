@@ -61,6 +61,13 @@ export class FileHiderModule implements PluginModule {
 								value: file.path
 							});
 							await this.plugin.saveSettings();
+							if (this.plugin.settingTab && typeof this.plugin.settingTab.display === 'function') {
+								// Only refresh if the settings tab is currently open
+								const activeTab = (this.app as any).setting?.activeTab;
+								if (activeTab && activeTab.id === this.plugin.manifest.id) {
+									this.plugin.settingTab.display();
+								}
+							}
 						});
 				});
 			})

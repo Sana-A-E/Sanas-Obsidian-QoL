@@ -91,7 +91,7 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 					<li><strong>Exact:</strong> Matches the exact name or path. (e.g. <code>secret.md</code>)</li>
 					<li><strong>Substring:</strong> Matches if the string exists anywhere in the name or path.</li>
 					<li><strong>Wildcard:</strong> Use <code>*</code> for multiple characters and <code>?</code> for a single character. (e.g. <code>*.txt</code>)</li>
-					<li><strong>Regex:</strong> Advanced regular expression matching.</li>
+					<li><strong>Regex:</strong> Advanced regular expression matching. (e.g. <code>^202[0-9]-.*\\.md$</code>)</li>
 				</ul>
 				<p><em>Note: For Exact, Substring, and Wildcard modes, if your pattern contains a slash (<code>/</code>), it will be matched against the full file path. Otherwise, it will only be matched against the file's name.</em></p>
 			`;

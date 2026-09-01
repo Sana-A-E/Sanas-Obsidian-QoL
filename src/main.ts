@@ -13,6 +13,7 @@ import { FileHiderModule } from './modules/FileHiderModule';
 export default class SanasObsidianQolPlugin extends Plugin {
 	settings!: SanasObsidianQolSettings;
 	moduleRegistry!: ModuleRegistry;
+	settingTab!: SanasObsidianQolSettingTab;
 
 	/**
 	 * Called when the plugin is loaded into Obsidian.
@@ -27,7 +28,8 @@ export default class SanasObsidianQolPlugin extends Plugin {
 		await this.moduleRegistry.loadModules();
 
 		// Add settings tab
-		this.addSettingTab(new SanasObsidianQolSettingTab(this.app, this));
+		this.settingTab = new SanasObsidianQolSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
 	}
 
 	/**

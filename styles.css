@@ -5,6 +5,8 @@ available in the app when your plugin is enabled.
 
 If your plugin does not need CSS, delete this file.
 
+*/
+
 .sanas-file-hidden {
 	display: none !important;
 }
@@ -38,6 +40,7 @@ If your plugin does not need CSS, delete this file.
 
 .sanas-pattern-input {
 	flex-grow: 1;
+	width: 100%;
 }
 
 .sanas-pattern-text {
