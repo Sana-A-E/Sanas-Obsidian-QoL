@@ -63,9 +63,12 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		const textToRender = innerHTML
 			.replace(/<br\s*\/?>/gi, '\n')
 			.replace(/&nbsp;/g, ' ')
-			.replace(/&lt;/g, '<')
-			.replace(/&gt;/g, '>')
-			.replace(/&amp;/g, '&');
+			.replace(/&amp;/g, '&')
+			// Escape < so it isn't treated as an HTML tag by MarkdownRenderer
+			.replace(/&lt;/g, '\\<')
+			// Keep > for blockquotes at start of line, escape others
+			.replace(/(^|\n)(\s*)&gt;/g, '$1$2>')
+			.replace(/&gt;/g, '\\>');
 			
 		const wrapper = document.createElement('div');
 		wrapper.addClass('sanas-table-cell-wrapper');
@@ -75,10 +78,22 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		// Ensure cell hasn't been removed from DOM during async rendering
 		if (!cell.isConnected) return;
 		
-		cell.empty();
-		while (wrapper.firstChild) {
-			cell.appendChild(wrapper.firstChild);
-		}
+		// Hide original content but keep it in DOM so CodeMirror doesn't lose references
+		Array.from(cell.childNodes).forEach(node => {
+			if (node.nodeType === Node.ELEMENT_NODE) {
+				const el = node as HTMLElement;
+				if (!el.hasClass('sanas-table-cell-wrapper')) {
+					el.style.display = 'none';
+				}
+			} else if (node.nodeType === Node.TEXT_NODE) {
+				const span = document.createElement('span');
+				span.style.display = 'none';
+				span.textContent = node.textContent;
+				cell.replaceChild(span, node);
+			}
+		});
+
+		cell.appendChild(wrapper);
 	}
 
 	private setupLivePreviewObserver() {
