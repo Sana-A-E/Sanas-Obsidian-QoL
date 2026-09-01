@@ -341,6 +341,9 @@ export class FileHiderModule implements PluginModule {
 				if (idx !== -1) {
 					hiddenFiles.splice(idx, 1);
 					settingsChanged = true;
+					if (typeof superstate.reloadPath === 'function') {
+						superstate.reloadPath(path, true);
+					}
 				}
 			}
 		}
@@ -351,6 +354,9 @@ export class FileHiderModule implements PluginModule {
 			if (!hiddenFiles.includes(path)) {
 				hiddenFiles.push(path);
 				settingsChanged = true;
+				if (typeof superstate.reloadPath === 'function') {
+					superstate.reloadPath(path, true);
+				}
 			}
 		}
 
@@ -392,6 +398,9 @@ export class FileHiderModule implements PluginModule {
 			if (idx !== -1) {
 				hiddenFiles.splice(idx, 1);
 				settingsChanged = true;
+				if (typeof superstate.reloadPath === 'function') {
+					superstate.reloadPath(path, true);
+				}
 			}
 		}
 
