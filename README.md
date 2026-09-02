@@ -1,14 +1,16 @@
 # Sana's QoL
 
-A modular Quality of Life plugin for Obsidian that adds essential workflow enhancements, UI decluttering tools, and integration improvements for Obsidian and third-party plugins.
+A modular Quality of Life plugin for Obsidian that adds essential workflow enhancements, Markdown table rendering support for lists and callouts, UI decluttering tools, and integration improvements for Obsidian and third-party plugins.
 
 ---
 
 ## Table of Contents
 - [Features Overview](#features-overview)
+  - [🙈 File/Folder Hider](#-filefolder-hider)
+  - [📊 Markdown Table Improvements](#-markdown-table-improvements)
 - [Documentation](#documentation)
   - [File/Folder Hider Module](docs/file-hider.md)
-- [Installation](#installation)
+  - [Markdown Table Improvements Module](docs/markdown-tables.md)
 - [License](#license)
 
 ---
@@ -16,11 +18,18 @@ A modular Quality of Life plugin for Obsidian that adds essential workflow enhan
 ## Features Overview
 
 ### 🙈 File/Folder Hider
-Selectively hide unwanted or irrelevant files and folders across Obsidian so they don't clutter your workspace.
+Selectively hide unwanted or irrelevant files and folders across Obsidian and make.md Navigator so they don't clutter your workspace.
 - **Pattern Modes**: Match by Exact name/path, Substring, Wildcard (`*.tmp`, `z_*`), or Regular Expressions.
-- **Selective Targets**: Hide items from the native File Explorer, Search results, or Make.md Navigator.
-- **Right-Click Shortcut**: Easily right-click any item in the file explorer to hide it instantly.
-- **Automatic Path Updates**: Hidden file paths update automatically if you rename or move items.
+- **Selective Targets**: You chan selectively choose to hide from one place and not from another. Supported targets: native File Explorer, Search results, or Make.md Navigator.
+- **Right-Click Shortcut**: Easily right-click any item in the file explorer and Make.md Navigator to hide it instantly from both places.
+- **Automatic Path Updates**: Hidden file paths update automagically if you rename or move items, making them remain hidden.
+
+### 📊 Markdown Table Improvements
+You can now have lists, checkboxes, code blocks, callouts, and blockquotes directly inside native Obsidian Markdown table cells using native Obsidian markdown.
+- **Multiline Content**: Support for multiline cells via `Shift+Enter` or `<br>` line breaks.
+- **Lists & Indentation**: Full support for bulleted, numbered, and multi-level tabbed lists inside cells.
+- **Checkboxes**: Interactive and rendered to-do items (`- [ ]`, `- [x]`) inside cells. Can also have a multiple level hiearchy.
+- **Code Blocks & Callouts**: Multiline code snippets and blockquotes/callouts formatted cleanly inside cells.
 
 ---
 
@@ -29,6 +38,7 @@ Selectively hide unwanted or irrelevant files and folders across Obsidian so the
 For detailed usage guides and walkthroughs, check out the documentation folder:
 
 - 🙈 **[File/Folder Hider Documentation](docs/file-hider.md)** — Learn how to define rules, use matching patterns (Exact, Substring, Wildcard, Regex), configure target views, and use context menu shortcuts.
+- 📊 **[Markdown Table Improvements Documentation](docs/markdown-tables.md)** — Detailed guide on using multiline lists, code blocks, checkboxes, blockquotes, and callouts inside Markdown table cells. Although you don't really need a guide. Just use native Obsidian markdown inside native Obsidian markdown tables.
 
 ---
 

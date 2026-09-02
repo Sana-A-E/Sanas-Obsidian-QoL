@@ -1,7 +1,7 @@
 {
 	"name": "sanas-obsidian-qol",
 	"version": "1.0.0",
-	"description": "Modular Quality of Life improvements for Obsidian, including file/folder hiding, UI decluttering, and plugin enhancements.",
+	"description": "Modular Quality of Life improvements for Obsidian, including file/folder hiding, markdown table support for lists and callouts, and other UX enhancements.",
 	"author": "Sana",
 	"main": "main.js",
 	"type": "module",
