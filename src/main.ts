@@ -7,6 +7,7 @@ import {
 import { ModuleRegistry } from './modules/ModuleRegistry';
 import { FileHiderModule } from './modules/FileHiderModule';
 import { MarkdownTableImprovementsModule } from './modules/MarkdownTableImprovementsModule';
+import { UxImprovementsModule } from './modules/UxImprovementsModule';
 
 /**
  * Main plugin class for Sana's Obsidian Quality of Life Improvements.
@@ -39,6 +40,7 @@ export default class SanasObsidianQolPlugin extends Plugin {
 	private registerModules() {
 		this.moduleRegistry.registerModule(new FileHiderModule());
 		this.moduleRegistry.registerModule(new MarkdownTableImprovementsModule());
+		this.moduleRegistry.registerModule(new UxImprovementsModule());
 	}
 
 	/**
