@@ -24,6 +24,7 @@ export interface SanasObsidianQolSettings {
 	uxImprovements_foldout_title_length: number;
 	uxImprovements_foldout_auto_sync: boolean;
 	uxImprovements_foldout_hide_duplicate_summary: boolean;
+	uxImprovements_tag_sanitizer_enabled: boolean;
 }
 
 /**
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
 	uxImprovements_foldout_title_length: 50,
 	uxImprovements_foldout_auto_sync: true,
 	uxImprovements_foldout_hide_duplicate_summary: true,
+	uxImprovements_tag_sanitizer_enabled: true,
 };
 
 /**
@@ -349,6 +351,18 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 							}),
 					);
 			}
+
+			new Setting(containerEl)
+				.setName('Angle bracket text sanitizer')
+				.setDesc('Safely display non-HTML angle brackets (e.g. <Subject 1>, 5 < 10) as visible text in notes without breaking layout or formatting.')
+				.addToggle((toggle) =>
+					toggle
+						.setValue(this.plugin.settings.uxImprovements_tag_sanitizer_enabled)
+						.onChange(async (value) => {
+							this.plugin.settings.uxImprovements_tag_sanitizer_enabled = value;
+							await this.plugin.saveSettings();
+						}),
+				);
 		}
 	}
 

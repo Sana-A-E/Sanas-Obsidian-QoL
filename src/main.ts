@@ -54,10 +54,16 @@ export default class SanasObsidianQolPlugin extends Plugin {
 	 * Loads plugin settings from disk.
 	 */
 	async loadSettings() {
+		let loadedData: Partial<SanasObsidianQolSettings> | null = null;
+		try {
+			loadedData = (await this.loadData()) as Partial<SanasObsidianQolSettings> | null;
+		} catch {
+			loadedData = null;
+		}
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<SanasObsidianQolSettings>,
+			loadedData || {},
 		);
 	}
 
