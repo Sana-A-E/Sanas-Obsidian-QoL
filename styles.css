@@ -211,6 +211,7 @@ If your plugin does not need CSS, delete this file.
 details.sanas-autotitle-foldout[open] > summary {
 	cursor: pointer;
 	user-select: none;
+	font-size: 0;
 	color: transparent;
 	margin-bottom: 0.3em;
 }
@@ -218,6 +219,7 @@ details.sanas-autotitle-foldout[open] > summary {
 details.sanas-autotitle-foldout[open] > summary::marker,
 details.sanas-autotitle-foldout[open] > summary::-webkit-details-marker {
 	color: var(--text-muted);
+	font-size: var(--font-text-size);
 }
 
 
