@@ -1,5 +1,6 @@
 import { App, PluginSettingTab, Setting, setIcon } from 'obsidian';
 import SanasObsidianQolPlugin from './main';
+import { PluginModule } from './modules/PluginModule';
 
 export type PatternType = 'regex' | 'wildcard' | 'substring' | 'exact';
 
@@ -25,6 +26,7 @@ export interface SanasObsidianQolSettings {
 	uxImprovements_foldout_auto_sync: boolean;
 	uxImprovements_foldout_hide_duplicate_summary: boolean;
 	uxImprovements_tag_sanitizer_enabled: boolean;
+	collapsed_modules?: Record<string, boolean>;
 }
 
 /**
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
 	uxImprovements_foldout_auto_sync: true,
 	uxImprovements_foldout_hide_duplicate_summary: true,
 	uxImprovements_tag_sanitizer_enabled: true,
+	collapsed_modules: {},
 };
 
 /**
@@ -51,8 +54,6 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
  */
 export class SanasObsidianQolSettingTab extends PluginSettingTab {
 	plugin: SanasObsidianQolPlugin;
-	editingIndex: number | null = null;
-	editValue: string = '';
 
 	/**
 	 * Creates an instance of SanasObsidianQolSettingTab.
@@ -65,319 +66,222 @@ export class SanasObsidianQolSettingTab extends PluginSettingTab {
 	}
 
 	/**
+	 * Checks if a specific module is currently enabled in settings.
+	 * @param moduleId - ID of the module.
+	 */
+	private isModuleEnabled(moduleId: string): boolean {
+		switch (moduleId) {
+			case 'fileHider':
+				return this.plugin.settings.module_fileHider_enabled;
+			case 'markdownTableImprovements':
+				return this.plugin.settings.module_markdownTableImprovements_enabled;
+			case 'uxImprovements':
+				return this.plugin.settings.module_uxImprovements_enabled;
+			default:
+				return false;
+		}
+	}
+
+	/**
+	 * Updates the enabled state of a specific module in settings.
+	 * @param moduleId - ID of the module.
+	 * @param value - New enabled state.
+	 */
+	private setModuleEnabled(moduleId: string, value: boolean): void {
+		switch (moduleId) {
+			case 'fileHider':
+				this.plugin.settings.module_fileHider_enabled = value;
+				break;
+			case 'markdownTableImprovements':
+				this.plugin.settings.module_markdownTableImprovements_enabled = value;
+				break;
+			case 'uxImprovements':
+				this.plugin.settings.module_uxImprovements_enabled = value;
+				break;
+		}
+	}
+
+	/**
 	 * Renders the settings tab UI elements.
 	 */
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
 
-		containerEl.createEl('h2', { text: 'Modules' });
+		const headerContainer = containerEl.createDiv({ cls: 'sanas-settings-header' });
+		new Setting(headerContainer).setName('Plugin modules').setHeading();
 
-		// General module toggle
-		const fileHiderModule = this.plugin.moduleRegistry.getModule('fileHider');
-		if (fileHiderModule) {
-			new Setting(containerEl)
-				.setName(fileHiderModule.name)
-				.setDesc(fileHiderModule.description)
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.module_fileHider_enabled)
-						.onChange(async (value) => {
-							this.plugin.settings.module_fileHider_enabled = value;
-							await this.plugin.saveSettings();
-							if (value) {
-								await this.plugin.moduleRegistry.enableModule('fileHider');
-							} else {
-								await this.plugin.moduleRegistry.disableModule('fileHider');
-							}
-							this.display(); // Re-render to show/hide specific settings
-						}),
-				);
-		}
+		const controlsRow = headerContainer.createDiv({ cls: 'sanas-settings-controls' });
 
-		const markdownTableImprovementsModule = this.plugin.moduleRegistry.getModule('markdownTableImprovements');
-		if (markdownTableImprovementsModule) {
-			new Setting(containerEl)
-				.setName(markdownTableImprovementsModule.name)
-				.setDesc(markdownTableImprovementsModule.description)
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.module_markdownTableImprovements_enabled)
-						.onChange(async (value) => {
-							this.plugin.settings.module_markdownTableImprovements_enabled = value;
-							await this.plugin.saveSettings();
-							if (value) {
-								await this.plugin.moduleRegistry.enableModule('markdownTableImprovements');
-							} else {
-								await this.plugin.moduleRegistry.disableModule('markdownTableImprovements');
-							}
-						}),
-				);
-		}
+		const expandAllBtn = controlsRow.createEl('button', {
+			cls: 'mod-muted',
+			text: 'Expand all',
+			attr: { 'aria-label': 'Expand all module settings' },
+		});
+		expandAllBtn.addEventListener('click', () => {
+			void this.setAllModulesCollapsed(false);
+		});
 
-		const uxImprovementsModule = this.plugin.moduleRegistry.getModule('uxImprovements');
-		if (uxImprovementsModule) {
-			new Setting(containerEl)
-				.setName(uxImprovementsModule.name)
-				.setDesc(uxImprovementsModule.description)
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.module_uxImprovements_enabled)
-						.onChange(async (value) => {
-							this.plugin.settings.module_uxImprovements_enabled = value;
-							await this.plugin.saveSettings();
-							if (value) {
-								await this.plugin.moduleRegistry.enableModule('uxImprovements');
-							} else {
-								await this.plugin.moduleRegistry.disableModule('uxImprovements');
-							}
-							this.display(); // Re-render to show/hide specific settings
-						}),
-				);
-		}
+		const collapseAllBtn = controlsRow.createEl('button', {
+			cls: 'mod-muted',
+			text: 'Collapse all',
+			attr: { 'aria-label': 'Collapse all module settings' },
+		});
+		collapseAllBtn.addEventListener('click', () => {
+			void this.setAllModulesCollapsed(true);
+		});
 
-		if (this.plugin.settings.module_fileHider_enabled) {
-			containerEl.createEl('h3', { text: 'File/Folder Hider Settings' });
+		const descEl = containerEl.createEl('p', { cls: 'setting-item-description' });
+		descEl.setText(
+			'Enable or configure individual modules below. Click on any module card to expand or minimize its settings.',
+		);
 
-			containerEl.createEl('h4', { text: 'Patterns' });
-			const desc = containerEl.createEl('div', { cls: 'setting-item-description' });
-			desc.innerHTML = `
-				<p>Define filename patterns. Files/folders matching these patterns will be hidden. If a folder is hidden, all files within it are also hidden.</p>
-				<p><strong>Matching modes:</strong></p>
-				<ul>
-					<li><strong>Exact:</strong> Matches the exact name or path. (e.g. <code>secret.md</code>)</li>
-					<li><strong>Substring:</strong> Matches if the string exists anywhere in the name or path.</li>
-					<li><strong>Wildcard:</strong> Use <code>*</code> for multiple characters and <code>?</code> for a single character. (e.g. <code>*.txt</code>)</li>
-					<li><strong>Regex:</strong> Advanced regular expression matching. (e.g. <code>^202[0-9]-.*\\.md$</code>)</li>
-				</ul>
-				<p><em>Note: For Exact, Substring, and Wildcard modes, if your pattern contains a slash (<code>/</code>), it will be matched against the full file path. Otherwise, it will only be matched against the file's name.</em></p>
-			`;
-
-			const patternsContainer = containerEl.createDiv({ cls: 'sanas-patterns-container' });
-
-			this.plugin.settings.fileHider_patterns.forEach((pattern, index) => {
-				const rowEl = patternsContainer.createDiv({ cls: 'sanas-pattern-row' });
-				
-				const selectEl = rowEl.createEl('select', { cls: 'dropdown sanas-pattern-select' });
-				['exact', 'substring', 'wildcard', 'regex'].forEach(opt => {
-					const optionEl = selectEl.createEl('option', { value: opt, text: opt.charAt(0).toUpperCase() + opt.slice(1) });
-					if (pattern.type === opt) optionEl.selected = true;
-				});
-				selectEl.addEventListener('change', async (e) => {
-					const pattern = this.plugin.settings.fileHider_patterns[index];
-					if (pattern) pattern.type = (e.target as HTMLSelectElement).value as PatternType;
-					await this.plugin.saveSettings();
-				});
-
-				if (this.editingIndex === index) {
-					// Edit mode
-					const inputEl = rowEl.createEl('input', { type: 'text', cls: 'sanas-pattern-input' });
-					inputEl.value = this.editValue;
-					inputEl.placeholder = 'Pattern';
-					inputEl.addEventListener('input', (e) => {
-						this.editValue = (e.target as HTMLInputElement).value;
-					});
-					
-					// Pressing Enter confirms
-					inputEl.addEventListener('keydown', async (e) => {
-						if (e.key === 'Enter') {
-							await this.confirmEdit(index);
-						} else if (e.key === 'Escape') {
-							this.cancelEdit();
-						}
-					});
-
-					const actionsEl = rowEl.createDiv({ cls: 'sanas-pattern-actions' });
-					
-					const confirmBtn = actionsEl.createEl('button', { cls: 'clickable-icon' });
-					setIcon(confirmBtn, 'check');
-					confirmBtn.addEventListener('click', async () => {
-						await this.confirmEdit(index);
-					});
-
-					const cancelBtn = actionsEl.createEl('button', { cls: 'clickable-icon' });
-					setIcon(cancelBtn, 'x');
-					cancelBtn.addEventListener('click', () => {
-						this.cancelEdit();
-					});
-					
-					// Focus the input when entering edit mode
-					setTimeout(() => inputEl.focus(), 0);
-				} else {
-					// Display mode
-					const textEl = rowEl.createDiv({ cls: 'sanas-pattern-text' });
-					textEl.setText(pattern.value || '(empty pattern)');
-					if (!pattern.value) textEl.style.fontStyle = 'italic';
-
-					const actionsEl = rowEl.createDiv({ cls: 'sanas-pattern-actions' });
-					
-					const editBtn = actionsEl.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Edit pattern' } });
-					setIcon(editBtn, 'pencil');
-					editBtn.addEventListener('click', () => {
-						this.editingIndex = index;
-						this.editValue = pattern.value;
-						this.display();
-					});
-
-					const deleteBtn = actionsEl.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': 'Delete pattern' } });
-					setIcon(deleteBtn, 'trash');
-					deleteBtn.addEventListener('click', async () => {
-						this.plugin.settings.fileHider_patterns.splice(index, 1);
-						if (this.editingIndex === index) {
-							this.editingIndex = null;
-						} else if (this.editingIndex !== null && this.editingIndex > index) {
-							this.editingIndex--;
-						}
-						await this.plugin.saveSettings();
-						this.display();
-					});
-				}
-			});
-
-			new Setting(patternsContainer).addButton((btn) =>
-				btn
-					.setButtonText('Add pattern')
-					.setCta()
-					.onClick(async () => {
-						const newIndex = this.plugin.settings.fileHider_patterns.length;
-						this.plugin.settings.fileHider_patterns.push({
-							value: '',
-							type: 'substring',
-						});
-						// Enter edit mode for the new pattern automatically
-						this.editingIndex = newIndex;
-						this.editValue = '';
-						await this.plugin.saveSettings();
-						this.display();
-					}),
-			);
-			
-			// Custom styling block for the settings tab right here or in styles.css
-			// We will add the CSS in styles.css
-
-			containerEl.createEl('h4', { text: 'Hide from:' });
-
-			new Setting(containerEl)
-				.setName('Files')
-				.setDesc('Hide matching files/folders from the native file explorer.')
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.fileHider_targetFiles)
-						.onChange(async (value) => {
-							this.plugin.settings.fileHider_targetFiles = value;
-							await this.plugin.saveSettings();
-						}),
-				);
-
-			new Setting(containerEl)
-				.setName('Search')
-				.setDesc('Hide matching files/folders from native search results.')
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.fileHider_targetSearch)
-						.onChange(async (value) => {
-							this.plugin.settings.fileHider_targetSearch = value;
-							await this.plugin.saveSettings();
-						}),
-				);
-
-			new Setting(containerEl)
-				.setName('Navigator (Make.md)')
-				.setDesc('Hide matching files/folders from the Make.md Navigator view.')
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.fileHider_targetMakeMd)
-						.onChange(async (value) => {
-							this.plugin.settings.fileHider_targetMakeMd = value;
-							await this.plugin.saveSettings();
-						}),
-				);
-		}
-
-		if (this.plugin.settings.module_uxImprovements_enabled) {
-			new Setting(containerEl).setName('UX improvements').setHeading();
-
-			new Setting(containerEl)
-				.setName('Foldout')
-				.setDesc('Enable foldout (<details><summary>...</summary></details>) commands and formatting.')
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.uxImprovements_foldout_enabled)
-						.onChange(async (value) => {
-							this.plugin.settings.uxImprovements_foldout_enabled = value;
-							await this.plugin.saveSettings();
-							this.display();
-						}),
-				);
-
-			if (this.plugin.settings.uxImprovements_foldout_enabled) {
-				new Setting(containerEl)
-					.setName('Autogenerated foldout title length')
-					.setDesc('Maximum number of characters for autogenerated foldout summary titles (rounded to nearest word).')
-					.addText((text) =>
-						text
-							.setPlaceholder('50')
-							.setValue(String(this.plugin.settings.uxImprovements_foldout_title_length ?? 50))
-							.onChange(async (value) => {
-								const parsed = parseInt(value, 10);
-								if (!isNaN(parsed) && parsed > 0) {
-									this.plugin.settings.uxImprovements_foldout_title_length = parsed;
-									await this.plugin.saveSettings();
-								}
-							}),
-					);
-
-				new Setting(containerEl)
-					.setName('Auto-update foldout summary')
-					.setDesc('Automatically update autogenerated foldout summary titles when the body text is modified.')
-					.addToggle((toggle) =>
-						toggle
-							.setValue(this.plugin.settings.uxImprovements_foldout_auto_sync)
-							.onChange(async (value) => {
-								this.plugin.settings.uxImprovements_foldout_auto_sync = value;
-								await this.plugin.saveSettings();
-							}),
-					);
-
-				new Setting(containerEl)
-					.setName('Hide duplicate summary on expand')
-					.setDesc('Hide the summary line when an autogenerated foldout is expanded to prevent redundant text.')
-					.addToggle((toggle) =>
-						toggle
-							.setValue(this.plugin.settings.uxImprovements_foldout_hide_duplicate_summary)
-							.onChange(async (value) => {
-								this.plugin.settings.uxImprovements_foldout_hide_duplicate_summary = value;
-								await this.plugin.saveSettings();
-							}),
-					);
-			}
-
-			new Setting(containerEl)
-				.setName('Angle bracket text sanitizer')
-				.setDesc('Safely display non-HTML angle brackets (e.g. <Subject 1>, 5 < 10) as visible text in notes without breaking layout or formatting.')
-				.addToggle((toggle) =>
-					toggle
-						.setValue(this.plugin.settings.uxImprovements_tag_sanitizer_enabled)
-						.onChange(async (value) => {
-							this.plugin.settings.uxImprovements_tag_sanitizer_enabled = value;
-							await this.plugin.saveSettings();
-						}),
-				);
+		const modules = this.plugin.moduleRegistry.getModules();
+		for (const module of modules) {
+			this.renderModuleCard(containerEl, module);
 		}
 	}
 
-	async confirmEdit(index: number) {
-		if (this.editingIndex !== null) {
-			const pattern = this.plugin.settings.fileHider_patterns[index];
-			if (pattern) pattern.value = this.editValue;
-			this.editingIndex = null;
-			await this.plugin.saveSettings();
+	/**
+	 * Renders an individual module card with a foldable settings container.
+	 * @param containerEl - The parent container element.
+	 * @param module - The module to render.
+	 */
+	private renderModuleCard(containerEl: HTMLElement, module: PluginModule): void {
+		const isEnabled = this.isModuleEnabled(module.id);
+
+		// Determine collapsed state: default to open if enabled, collapsed if disabled, unless saved in settings
+		const savedCollapsed = this.plugin.settings.collapsed_modules?.[module.id];
+		const isCollapsed = savedCollapsed !== undefined ? savedCollapsed : !isEnabled;
+
+		const cardEl = containerEl.createDiv({
+			cls: `sanas-module-card ${isCollapsed ? 'is-collapsed' : 'is-expanded'} ${isEnabled ? 'is-enabled' : 'is-disabled'}`,
+		});
+
+		// Header row
+		const headerEl = cardEl.createDiv({ cls: 'sanas-module-card-header' });
+		headerEl.setAttribute('role', 'button');
+		headerEl.setAttribute('tabindex', '0');
+		headerEl.setAttribute('aria-expanded', String(!isCollapsed));
+		headerEl.setAttribute('aria-label', `Toggle settings for ${module.name}`);
+
+		const titleGroup = headerEl.createDiv({ cls: 'sanas-module-title-group' });
+
+		// Chevron fold icon
+		const foldIconEl = titleGroup.createSpan({ cls: 'sanas-module-fold-icon' });
+		setIcon(foldIconEl, 'chevron-right');
+
+		// Module Title
+		titleGroup.createSpan({ cls: 'sanas-module-title', text: module.name });
+
+		// Status Badge (Enabled / Disabled)
+		titleGroup.createSpan({
+			cls: `sanas-module-badge ${isEnabled ? 'is-enabled' : 'is-disabled'}`,
+			text: isEnabled ? 'Enabled' : 'Disabled',
+		});
+
+		// Toggle container (stops click propagation so toggle click doesn't fold/unfold)
+		const toggleWrapper = headerEl.createDiv({ cls: 'sanas-module-toggle-wrapper' });
+		toggleWrapper.addEventListener('click', (e) => e.stopPropagation());
+
+		new Setting(toggleWrapper).addToggle((toggle) =>
+			toggle.setValue(isEnabled).onChange(async (value) => {
+				this.setModuleEnabled(module.id, value);
+				await this.plugin.saveSettings();
+
+				if (value) {
+					await this.plugin.moduleRegistry.enableModule(module.id);
+					// Auto-expand when enabled if previously unconfigured
+					if (this.plugin.settings.collapsed_modules?.[module.id] === undefined) {
+						await this.setModuleCollapsed(module.id, false, false);
+					}
+				} else {
+					await this.plugin.moduleRegistry.disableModule(module.id);
+				}
+
+				this.display();
+			}),
+		);
+
+		// Description row
+		const descEl = cardEl.createDiv({ cls: 'sanas-module-description' });
+		descEl.setText(module.description);
+
+		// Foldable Content Container
+		const contentEl = cardEl.createDiv({ cls: 'sanas-module-content' });
+
+		if (!isEnabled) {
+			const bannerEl = contentEl.createDiv({ cls: 'sanas-module-disabled-banner' });
+			bannerEl.setText('This module is currently disabled. Toggle the switch above to activate it.');
+		}
+
+		const settingsBody = contentEl.createDiv({ cls: 'sanas-module-settings-body' });
+		if (typeof module.renderSettings === 'function') {
+			module.renderSettings(settingsBody, this.plugin);
+		} else {
+			const noSettingsEl = settingsBody.createDiv({ cls: 'setting-item-description' });
+			noSettingsEl.setText('No additional settings available for this module.');
+		}
+
+		// Toggle fold action
+		const toggleFold = async () => {
+			const currentlyCollapsed = cardEl.classList.contains('is-collapsed');
+			const nextCollapsed = !currentlyCollapsed;
+
+			if (nextCollapsed) {
+				cardEl.classList.remove('is-expanded');
+				cardEl.classList.add('is-collapsed');
+				headerEl.setAttribute('aria-expanded', 'false');
+			} else {
+				cardEl.classList.remove('is-collapsed');
+				cardEl.classList.add('is-expanded');
+				headerEl.setAttribute('aria-expanded', 'true');
+			}
+
+			await this.setModuleCollapsed(module.id, nextCollapsed, false);
+		};
+
+		headerEl.addEventListener('click', () => {
+			void toggleFold();
+		});
+
+		headerEl.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				void toggleFold();
+			}
+		});
+	}
+
+	/**
+	 * Sets the collapsed state for a single module.
+	 * @param moduleId - ID of the module.
+	 * @param collapsed - Whether the module container is collapsed.
+	 * @param reRender - Whether to re-render the entire tab (default: true).
+	 */
+	async setModuleCollapsed(moduleId: string, collapsed: boolean, reRender = true): Promise<void> {
+		if (!this.plugin.settings.collapsed_modules) {
+			this.plugin.settings.collapsed_modules = {};
+		}
+		this.plugin.settings.collapsed_modules[moduleId] = collapsed;
+		await this.plugin.saveSettings();
+		if (reRender) {
 			this.display();
 		}
 	}
 
-	cancelEdit() {
-		this.editingIndex = null;
+	/**
+	 * Sets the collapsed state for all modules simultaneously.
+	 * @param collapsed - Whether all module containers should be collapsed.
+	 */
+	async setAllModulesCollapsed(collapsed: boolean): Promise<void> {
+		if (!this.plugin.settings.collapsed_modules) {
+			this.plugin.settings.collapsed_modules = {};
+		}
+		for (const mod of this.plugin.moduleRegistry.getModules()) {
+			this.plugin.settings.collapsed_modules[mod.id] = collapsed;
+		}
+		await this.plugin.saveSettings();
 		this.display();
 	}
 }

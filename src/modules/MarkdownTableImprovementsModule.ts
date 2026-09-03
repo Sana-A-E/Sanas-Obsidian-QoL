@@ -564,4 +564,37 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 			this.isProcessing = false;
 		}
 	}
+
+	/**
+	 * Renders informational guidance for the Markdown Table Improvements module.
+	 * @param containerEl - Container element where settings should be rendered.
+	 * @param _plugin - Main plugin instance.
+	 */
+	renderSettings(containerEl: HTMLElement, _plugin: SanasObsidianQolPlugin): void {
+		const infoEl = containerEl.createDiv({ cls: 'setting-item-description' });
+
+		const p1 = infoEl.createEl('p');
+		p1.appendText('Markdown Table Improvements enhances tables in both ');
+		p1.createEl('strong', { text: 'Live preview' });
+		p1.appendText(' and ');
+		p1.createEl('strong', { text: 'Reading view' });
+		p1.appendText(' automatically.');
+
+		const ul = infoEl.createEl('ul');
+
+		const li1 = ul.createEl('li');
+		li1.createEl('strong', { text: 'Multiline text: ' });
+		li1.appendText('Press ');
+		li1.createEl('kbd', { text: 'Shift' });
+		li1.appendText(' + ');
+		li1.createEl('kbd', { text: 'Enter' });
+		li1.appendText(' to insert line breaks within table cells.');
+
+		const li2 = ul.createEl('li');
+		li2.createEl('strong', { text: 'Rich formatting: ' });
+		li2.appendText('Use bullet lists, numbered lists, task checkboxes, inline code, and blockquotes directly inside table cells.');
+
+		const li3 = ul.createEl('li');
+		li3.appendText('No additional configuration is required.');
+	}
 }

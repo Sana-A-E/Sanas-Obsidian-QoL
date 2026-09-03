@@ -18,4 +18,11 @@ export interface PluginModule {
 	 * Called when the module is disabled (or at plugin unload).
 	 */
 	unload(app: App, plugin: SanasObsidianQolPlugin): void | Promise<void>;
+
+	/**
+	 * Optional method to render module-specific settings into the provided container element.
+	 * @param containerEl - The container element to render settings into.
+	 * @param plugin - The main plugin instance.
+	 */
+	renderSettings?(containerEl: HTMLElement, plugin: SanasObsidianQolPlugin): void;
 }

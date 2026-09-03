@@ -50,6 +50,11 @@ If your plugin does not need CSS, delete this file.
 	white-space: nowrap;
 }
 
+.sanas-pattern-text-empty {
+	font-style: italic;
+	color: var(--text-muted);
+}
+
 .sanas-pattern-actions {
 	display: flex;
 	gap: var(--size-4-1);
@@ -240,5 +245,170 @@ summary .shortcode-icon {
 	vertical-align: -0.15em;
 }
 
+/* ── Settings Tab: Modular Foldable Cards ────────────────────────────────── */
 
+.sanas-settings-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: var(--size-4-1);
+}
 
+.sanas-settings-header h2 {
+	margin: 0;
+}
+
+.sanas-settings-controls {
+	display: flex;
+	gap: var(--size-4-2);
+}
+
+.sanas-settings-controls button {
+	font-size: var(--font-ui-smaller);
+	padding: var(--size-2-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+}
+
+.sanas-module-card {
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	margin-bottom: var(--size-4-4);
+	overflow: hidden;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sanas-module-card:hover {
+	border-color: var(--background-modifier-border-hover);
+}
+
+.sanas-module-card.is-enabled {
+	border-left: 3px solid var(--interactive-accent);
+}
+
+.sanas-module-card.is-disabled {
+	border-left: 3px solid var(--background-modifier-border);
+}
+
+.sanas-module-card-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: var(--size-4-3) var(--size-4-4);
+	cursor: pointer;
+	user-select: none;
+	background: transparent;
+	transition: background-color 0.15s ease;
+}
+
+.sanas-module-card-header:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.sanas-module-card-header:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.sanas-module-title-group {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	flex-grow: 1;
+}
+
+.sanas-module-fold-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	color: var(--text-muted);
+	transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), color 0.15s ease;
+}
+
+.sanas-module-card.is-expanded .sanas-module-fold-icon {
+	transform: rotate(90deg);
+	color: var(--text-normal);
+}
+
+.sanas-module-title {
+	font-weight: var(--font-semibold);
+	font-size: var(--font-ui-medium);
+	color: var(--text-normal);
+}
+
+.sanas-module-badge {
+	font-size: var(--font-ui-smaller);
+	padding: 1px 8px;
+	border-radius: var(--radius-pill, 12px);
+	font-weight: var(--font-medium);
+	line-height: 1.4;
+}
+
+.sanas-module-badge.is-enabled {
+	background-color: rgba(var(--interactive-accent-rgb, 100, 100, 200), 0.15);
+	color: var(--text-accent);
+}
+
+.sanas-module-badge.is-disabled {
+	background-color: var(--background-modifier-form-field);
+	color: var(--text-muted);
+}
+
+.sanas-module-toggle-wrapper {
+	display: flex;
+	align-items: center;
+}
+
+.sanas-module-toggle-wrapper .setting-item {
+	padding: 0;
+	border: none;
+}
+
+.sanas-module-description {
+	padding: 0 var(--size-4-4) var(--size-4-3) calc(var(--size-4-4) + 28px);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	line-height: var(--line-height-tight);
+}
+
+.sanas-module-card.is-collapsed .sanas-module-content {
+	display: none;
+}
+
+.sanas-module-content {
+	border-top: 1px solid var(--background-modifier-border);
+	padding: var(--size-4-3) var(--size-4-4) var(--size-4-4) var(--size-4-4);
+	background-color: var(--background-primary);
+}
+
+.sanas-module-content h4 {
+	margin-top: var(--size-4-3);
+	margin-bottom: var(--size-4-1);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+	color: var(--text-normal);
+}
+
+.sanas-module-content h4:first-child {
+	margin-top: 0;
+}
+
+.sanas-module-disabled-banner {
+	padding: var(--size-4-2) var(--size-4-3);
+	margin-bottom: var(--size-4-3);
+	background-color: var(--background-modifier-form-field);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	border-left: 3px solid var(--text-muted);
+}
+
+.sanas-sub-settings-container {
+	margin-left: var(--size-4-3);
+	padding-left: var(--size-4-3);
+	border-left: 2px solid var(--background-modifier-border);
+	margin-top: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+}
