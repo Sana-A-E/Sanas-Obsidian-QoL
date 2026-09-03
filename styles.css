@@ -222,4 +222,23 @@ details.sanas-autotitle-foldout[open] > summary::-webkit-details-marker {
 	font-size: var(--font-text-size);
 }
 
+/* Icon rendering in summary */
+summary svg,
+summary .shortcode-icon {
+	display: inline-block;
+	vertical-align: -0.15em;
+	fill: currentColor;
+	color: inherit;
+	width: 1.1em;
+	height: 1.1em;
+}
+
+.sanas-summary-icon {
+	display: inline-block;
+	width: 1.1em;
+	height: 1.1em;
+	vertical-align: -0.15em;
+}
+
+
 
