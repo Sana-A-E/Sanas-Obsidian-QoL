@@ -1,4 +1,4 @@
-import { App, Component, MarkdownRenderer } from 'obsidian';
+import { App, Component, MarkdownRenderer, Setting } from 'obsidian';
 import SanasObsidianQolPlugin from '../main';
 import { PluginModule } from './PluginModule';
 
@@ -58,6 +58,9 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	private plugin!: SanasObsidianQolPlugin;
 	private livePreviewObserver: MutationObserver | null = null;
 
+	/** ID of the <style> element we inject into document.head for dynamic table CSS. */
+	private static readonly STYLE_ID = 'sanas-table-improvements-styles';
+
 	/** Tables queued for processing (batched to avoid redundant work). */
 	private pendingTables = new Set<HTMLTableElement>();
 	/** Whether a processing batch is currently running. */
@@ -68,8 +71,8 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * Load the module: register the Reading View post-processor, set up the
-	 * Live Preview MutationObserver, and register focus listeners that manage
+	 * Load the module: inject dynamic styles, register the Reading View post-processor,
+	 * set up the Live Preview MutationObserver, and register focus listeners that manage
 	 * wrapper visibility during cell editing.
 	 *
 	 * @param app    - The Obsidian app instance.
@@ -78,6 +81,9 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	async load(app: App, plugin: SanasObsidianQolPlugin) {
 		this.app = app;
 		this.plugin = plugin;
+
+		// Inject our dynamic CSS for full-width tables and custom header colors.
+		this.applyStyles();
 
 		// Reading View: hook into Obsidian's Markdown post-processor pipeline.
 		plugin.registerMarkdownPostProcessor((element, context) => {
@@ -126,8 +132,8 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	}
 
 	/**
-	 * Unload the module: disconnect the observer and restore all cells to
-	 * their original Obsidian-rendered state.
+	 * Unload the module: disconnect the observer, remove injected styles,
+	 * and restore all cells to their original Obsidian-rendered state.
 	 *
 	 * @param _app    - Unused.
 	 * @param _plugin - Unused.
@@ -141,10 +147,184 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 		document.querySelectorAll<HTMLElement>(`[${PROCESSED_ATTR}]`).forEach((cell) => {
 			this.resetCell(cell);
 		});
+		// Remove the dynamic CSS we injected.
+		this.removeStyles();
 	}
 
 	// -------------------------------------------------------------------------
-	// Markdown extraction
+	// Dynamic CSS injection
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Called by the plugin whenever settings change, so that injected CSS
+	 * stays in sync with the current settings values.
+	 */
+	onSettingsUpdate(): void {
+		this.applyStyles();
+	}
+
+	/**
+	 * Builds and injects a `<style>` element into `document.head` containing
+	 * all dynamic CSS driven by the current settings:
+	 * - Full-width tables (if enabled)
+	 * - Custom header colors (if enabled)
+	 *
+	 * Safe to call repeatedly; replaces any previously injected content.
+	 */
+	private applyStyles(): void {
+		let el = document.getElementById(MarkdownTableImprovementsModule.STYLE_ID);
+		if (!el) {
+			el = document.createElement('style');
+			el.id = MarkdownTableImprovementsModule.STYLE_ID;
+			document.head.appendChild(el);
+		}
+
+		const parts: string[] = [];
+		const settings = this.plugin.settings;
+
+		if (settings.markdownTable_fullWidthTables) {
+			parts.push(this.buildFullWidthCss());
+		}
+
+		if (settings.markdownTable_customHeaderColors_enabled) {
+			parts.push(this.buildHeaderColorCss(
+				settings.markdownTable_headerBgColor,
+				settings.markdownTable_headerTextColor,
+			));
+		}
+
+		el.textContent = parts.join('\n\n');
+	}
+
+	/**
+	 * Removes the injected `<style>` element from `document.head`, restoring
+	 * default Obsidian table and layout behaviour.
+	 */
+	private removeStyles(): void {
+		document.getElementById(MarkdownTableImprovementsModule.STYLE_ID)?.remove();
+	}
+
+	/**
+	 * Returns the CSS block that makes tables break out of the readable line
+	 * width container while keeping all other content (including the inline
+	 * title, tags, and properties) centered within the readable width.
+	 *
+	 * This is a refined version of the user's snippet with a targeted fix for
+	 * the edit-mode alignment of `.inline-title` and `.metadata-container`,
+	 * which are direct children of `.cm-sizer` (not `.cm-content`) and
+	 * therefore require their own centering rule.
+	 *
+	 * @returns The full-width table CSS string.
+	 */
+	private buildFullWidthCss(): string {
+		return `
+/* =================================================================
+   SANA'S QOL: Full Width Tables
+   - Bypasses "Readable line length" for tables only
+   - Keeps properties, titles, and normal text centered
+   - Limits per-cell max-width to avoid single columns hogging space
+================================================================= */
+
+/* READING MODE ------------------------------------------------- */
+
+/* 1. Remove max-width from the reading mode preview sizer. */
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
+    max-width: none !important;
+    width: 100% !important;
+}
+
+/* 2. Re-center standard blocks, the inline title, and properties. */
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer > div,
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer > .inline-title,
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer > .metadata-container {
+    max-width: var(--file-line-width) !important;
+    width: 100%;
+    margin-inline: auto !important;
+}
+
+/* 3. Allow table wrappers and dataview blocks to use full width. */
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer > div:has(> table),
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer > div:has(> .block-language-dataview) {
+    max-width: 100% !important;
+    width: 100%;
+}
+
+/* 4. Stretch the table itself across the full container. */
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer table {
+    width: 100%;
+}
+
+/* LIVE PREVIEW (EDIT MODE) ------------------------------------- */
+
+/* 1. Remove max-width from the CM6 sizer and content containers. */
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer,
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-content {
+    max-width: none !important;
+    width: 100% !important;
+}
+
+/* 2. Center every line/block inside cm-content by default. */
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-content > * {
+    max-width: var(--file-line-width) !important;
+    width: 100%;
+    margin-inline: auto !important;
+}
+
+/* 3. FIX: Center the inline title, tags, and properties.
+      These are direct children of .cm-sizer, NOT .cm-content,
+      so the rule above does not apply to them. */
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer > .inline-title,
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer > .metadata-container {
+    max-width: var(--file-line-width) !important;
+    width: 100%;
+    margin-inline: auto !important;
+    box-sizing: border-box;
+}
+
+/* 4. Allow table widgets and dataview embeds to use full width. */
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-content > .cm-table-widget,
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-content > .cm-embed-block:has(.block-language-dataview) {
+    max-width: 100% !important;
+    width: 100% !important;
+}
+
+/* 5. Stretch the table widget's internal table across the full width. */
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-content > .cm-table-widget table {
+    width: 100% !important;
+}
+
+/* COLUMN WIDTH LIMITS ------------------------------------------ */
+
+/* Prevent any single column from hogging all the space. */
+.markdown-preview-view table th,
+.markdown-preview-view table td,
+.markdown-source-view.mod-cm6 .cm-table-widget th,
+.markdown-source-view.mod-cm6 .cm-table-widget td {
+    max-width: var(--file-line-width);
+    word-wrap: break-word;
+}`;
+	}
+
+	/**
+	 * Returns CSS that applies the given background and text colors to all
+	 * table header cells (`<th>`) in both Reading View and Live Preview.
+	 *
+	 * @param bgColor   - Hex color string for the header background.
+	 * @param textColor - Hex color string for the header text.
+	 * @returns The header color CSS string.
+	 */
+	private buildHeaderColorCss(bgColor: string, textColor: string): string {
+		return `
+/* =================================================================
+   SANA'S QOL: Custom Table Header Colors
+================================================================= */
+.markdown-preview-view table th,
+.markdown-source-view.mod-cm6 .cm-table-widget th {
+    background-color: ${bgColor} !important;
+    color: ${textColor} !important;
+}`;
+	}
+
 	// -------------------------------------------------------------------------
 
 	/**
@@ -566,11 +746,13 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 	}
 
 	/**
-	 * Renders informational guidance for the Markdown Table Improvements module.
+	 * Renders module-specific settings for the Markdown Table Improvements module.
+	 *
 	 * @param containerEl - Container element where settings should be rendered.
-	 * @param _plugin - Main plugin instance.
+	 * @param plugin - Main plugin instance.
 	 */
-	renderSettings(containerEl: HTMLElement, _plugin: SanasObsidianQolPlugin): void {
+	renderSettings(containerEl: HTMLElement, plugin: SanasObsidianQolPlugin): void {
+		// ── How it works ─────────────────────────────────────────────────────
 		const infoEl = containerEl.createDiv({ cls: 'setting-item-description' });
 
 		const p1 = infoEl.createEl('p');
@@ -596,5 +778,70 @@ export class MarkdownTableImprovementsModule implements PluginModule {
 
 		const li3 = ul.createEl('li');
 		li3.appendText('No additional configuration is required.');
+
+		// ── Full width tables ─────────────────────────────────────────────────
+		containerEl.createEl('h4', { text: 'Layout' });
+
+		new Setting(containerEl)
+			.setName('Full width tables')
+			.setDesc(
+				'Make markdown tables occupy the full width of the open tab ' +
+				'instead of being constrained by the readable line length. ' +
+				'All other content (title, properties, paragraphs) remains centered.',
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(plugin.settings.markdownTable_fullWidthTables)
+					.onChange(async (value) => {
+						plugin.settings.markdownTable_fullWidthTables = value;
+						await plugin.saveSettings();
+					}),
+			);
+
+		// ── Custom header colors ──────────────────────────────────────────────
+		containerEl.createEl('h4', { text: 'Table header styling' });
+
+		new Setting(containerEl)
+			.setName('Custom header colors')
+			.setDesc('Apply a custom background and text color to the header row of all markdown tables.')
+			.addToggle((toggle) =>
+				toggle
+					.setValue(plugin.settings.markdownTable_customHeaderColors_enabled)
+					.onChange(async (value) => {
+						plugin.settings.markdownTable_customHeaderColors_enabled = value;
+						await plugin.saveSettings();
+						// Re-render so the sub-settings appear / disappear.
+						containerEl.empty();
+						this.renderSettings(containerEl, plugin);
+					}),
+			);
+
+		if (plugin.settings.markdownTable_customHeaderColors_enabled) {
+			const colorSubContainer = containerEl.createDiv({ cls: 'sanas-sub-settings-container' });
+
+			new Setting(colorSubContainer)
+				.setName('Header background color')
+				.setDesc('Background color applied to all <th> cells in reading view and live preview.')
+				.addColorPicker((picker) =>
+					picker
+						.setValue(plugin.settings.markdownTable_headerBgColor)
+						.onChange(async (value) => {
+							plugin.settings.markdownTable_headerBgColor = value;
+							await plugin.saveSettings();
+						}),
+				);
+
+			new Setting(colorSubContainer)
+				.setName('Header text color')
+				.setDesc('Text color applied to all <th> cells in reading view and live preview.')
+				.addColorPicker((picker) =>
+					picker
+						.setValue(plugin.settings.markdownTable_headerTextColor)
+						.onChange(async (value) => {
+							plugin.settings.markdownTable_headerTextColor = value;
+							await plugin.saveSettings();
+						}),
+				);
+		}
 	}
 }

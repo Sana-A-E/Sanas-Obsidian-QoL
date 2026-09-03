@@ -20,6 +20,14 @@ export interface SanasObsidianQolSettings {
 	fileHider_targetMakeMd: boolean;
 	fileHider_lastSyncedMakeMdFiles: string[];
 	module_markdownTableImprovements_enabled: boolean;
+	/** Whether to make tables span the full pane width, breaking out of readable line width. */
+	markdownTable_fullWidthTables: boolean;
+	/** Whether custom header colors are enabled for markdown tables. */
+	markdownTable_customHeaderColors_enabled: boolean;
+	/** Background color for table header cells (hex string, e.g. '#2d3748'). */
+	markdownTable_headerBgColor: string;
+	/** Text color for table header cells (hex string, e.g. '#ffffff'). */
+	markdownTable_headerTextColor: string;
 	module_uxImprovements_enabled: boolean;
 	uxImprovements_foldout_enabled: boolean;
 	uxImprovements_foldout_title_length: number;
@@ -40,6 +48,10 @@ export const DEFAULT_SETTINGS: SanasObsidianQolSettings = {
 	fileHider_targetMakeMd: true,
 	fileHider_lastSyncedMakeMdFiles: [],
 	module_markdownTableImprovements_enabled: false,
+	markdownTable_fullWidthTables: true,
+	markdownTable_customHeaderColors_enabled: false,
+	markdownTable_headerBgColor: '#262626',
+	markdownTable_headerTextColor: '#c7c7c7',
 	module_uxImprovements_enabled: false,
 	uxImprovements_foldout_enabled: true,
 	uxImprovements_foldout_title_length: 50,
